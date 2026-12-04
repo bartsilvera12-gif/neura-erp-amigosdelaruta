@@ -24,10 +24,16 @@ function formatGs(valor: number) {
   return `Gs. ${Math.round(valor).toLocaleString("es-PY")}`;
 }
 
-function calcIva(tipo: TipoIvaVenta, base: number) {
-  if (tipo === "EXENTA") return 0;
-  if (tipo === "5%")     return base * 0.05;
-  return base * 0.10;
+/**
+ * El precio que se carga YA INCLUYE el IVA (como en la tienda web y en la
+ * factura): 100.000 al 10% es un total de 100.000 = 90.909 + IVA 9.091.
+ * Antes se sumaba encima y 100.000 terminaba facturado en 110.000.
+ */
+function desgloseIva(tipo: TipoIvaVenta, totalConIva: number) {
+  const total = Math.round(totalConIva);
+  const iva =
+    tipo === "EXENTA" ? 0 : tipo === "5%" ? Math.round(total / 21) : Math.round(total / 11);
+  return { subtotal: total - iva, iva, total };
 }
 
 // ── Estilos ────────────────────────────────────────────────────────────────────
@@ -215,9 +221,7 @@ export default function NuevaVentaPage() {
       // El modal mostrara su propio feedback; tambien actualizamos el banner.
       return false;
     }
-    const subtotal = cantidad * precioPyg;
-    const montoIva = calcIva(iva, subtotal);
-    const totalLinea = subtotal + montoIva;
+    const { subtotal, iva: montoIva, total: totalLinea } = desgloseIva(iva, cantidad * precioPyg);
 
     // Asegurar que el producto este en el array local (para que stock_actual
     // se conozca en validaciones posteriores del form inline).
@@ -312,9 +316,10 @@ export default function NuevaVentaPage() {
     .reduce((s, i) => s + i.cantidad, 0);
   const stockDisp = (prodSel?.stock_actual ?? 0) - enCarrito;
 
-  const lineaSubtotal   = cantNum > 0 && precioGs > 0 ? cantNum * precioGs : 0;
-  const lineaMontoIva   = calcIva(lineaIva, lineaSubtotal);
-  const lineaTotalLinea = lineaSubtotal + lineaMontoIva;
+  const lineaDesglose   = desgloseIva(lineaIva, cantNum > 0 && precioGs > 0 ? cantNum * precioGs : 0);
+  const lineaSubtotal   = lineaDesglose.subtotal;
+  const lineaMontoIva   = lineaDesglose.iva;
+  const lineaTotalLinea = lineaDesglose.total;
 
   const stockInsuf  = prodSel !== undefined && cantNum > 0 && cantNum > stockDisp;
   const lineaValida =
@@ -430,14 +435,13 @@ export default function NuevaVentaPage() {
         const next = { ...it, ...patch };
         const cant = Number(next.cantidad) || 0;
         const precio = Number(next.precio_venta) || 0;
-        const subtotal = cant > 0 && precio > 0 ? cant * precio : 0;
-        const iva = calcIva(next.tipo_iva, subtotal);
+        const d = desgloseIva(next.tipo_iva, cant > 0 && precio > 0 ? cant * precio : 0);
         return {
           ...next,
           precio_venta_original: precio,
-          subtotal,
-          monto_iva: iva,
-          total_linea: subtotal + iva,
+          subtotal: d.subtotal,
+          monto_iva: d.iva,
+          total_linea: d.total,
         };
       })
     );
@@ -1016,7 +1020,7 @@ export default function NuevaVentaPage() {
             {/* Precio — 2 cols */}
             <div className="md:col-span-2">
               <label className={labelClass}>
-                Precio ({moneda === "USD" ? "USD" : "Gs."})
+                Precio con IVA ({moneda === "USD" ? "USD" : "Gs."})
               </label>
               <MontoInput
                 value={lineaPrecio}
