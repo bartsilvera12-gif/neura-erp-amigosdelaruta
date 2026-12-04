@@ -365,7 +365,7 @@ No se puede deshacer.`,
                   <div className="text-lg font-semibold text-slate-900">
                     {importe(pedido.total, pedido.moneda)}
                   </div>
-                  {!pedido.venta_id &&
+                  {!pedido.factura &&
                     pedido.estado !== "cancelado" &&
                     pedido.items.length > 0 &&
                     facturando !== pedido.id && (

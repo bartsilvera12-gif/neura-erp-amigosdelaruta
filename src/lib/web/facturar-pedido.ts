@@ -129,7 +129,7 @@ export async function facturarPedidoWeb(params: {
   const { data: pedidoRow, error: errP } = await sb
     .from("web_pedido")
     .select(
-      "id, numero, estado, venta_id, moneda, total, email, telefono, pais, pagado_at",
+      "id, numero, estado, venta_id, cliente_id, moneda, total, email, telefono, pais, pagado_at",
     )
     .eq("empresa_id", empresaId)
     .eq("id", pedidoId)
@@ -137,8 +137,32 @@ export async function facturarPedidoWeb(params: {
   if (errP) throw new Error(errP.message);
   if (!pedidoRow) throw new ErrorFacturarPedido("Ese pedido no existe.", 404);
   const pedido = pedidoRow as Fila;
-  if (pedido.venta_id)
-    throw new ErrorFacturarPedido("Ese pedido ya está facturado.", 409);
+  /*
+   * Ya tiene venta: si la venta también tiene factura, no hay nada que hacer. Si no (la factura falló después de
+   * registrar la venta), se le arma la factura a ESA venta, sin crear otra ni tocar el stock.
+   */
+  let ventaExistente: {
+    id: string;
+    numeroControl: string;
+    fecha: string;
+  } | null = null;
+  if (pedido.venta_id) {
+    const { data: v, error: errV } = await sb
+      .from("ventas")
+      .select("id, numero_control, factura_id, fecha, created_at")
+      .eq("id", String(pedido.venta_id))
+      .maybeSingle();
+    if (errV) throw new Error(errV.message);
+    if (!v || (v as Fila).factura_id) {
+      throw new ErrorFacturarPedido("Ese pedido ya está facturado.", 409);
+    }
+    const vf = v as Fila;
+    ventaExistente = {
+      id: String(vf.id),
+      numeroControl: String(vf.numero_control ?? ""),
+      fecha: String(vf.fecha ?? vf.created_at ?? new Date().toISOString()),
+    };
+  }
   if (pedido.estado === "cancelado")
     throw new ErrorFacturarPedido("Ese pedido está cancelado.", 409);
 
@@ -214,7 +238,10 @@ export async function facturarPedidoWeb(params: {
   const subtotal = items.reduce((a, b) => a + b.subtotal, 0);
   const montoIva = items.reduce((a, b) => a + b.monto_iva, 0);
 
-  const clienteId = await clienteParaFactura(sb, empresaId, pedido, datos);
+  const clienteId =
+    ventaExistente && pedido.cliente_id
+      ? String(pedido.cliente_id)
+      : await clienteParaFactura(sb, empresaId, pedido, datos);
 
   const observaciones = [
     `Pedido web ${String(pedido.numero)}`,
@@ -225,9 +252,14 @@ export async function facturarPedidoWeb(params: {
     .filter(Boolean)
     .join(" · ");
 
-  const schema = await fetchDataSchemaForEmpresaId(empresaId);
-  const { ventaId, numeroControl, fechaIso } = await createVentaTransaccionalPg(
-    {
+  let ventaId: string;
+  let numeroControl: string;
+  let fechaIso: string;
+  if (ventaExistente) {
+    ({ id: ventaId, numeroControl, fecha: fechaIso } = ventaExistente);
+  } else {
+    const schema = await fetchDataSchemaForEmpresaId(empresaId);
+    ({ ventaId, numeroControl, fechaIso } = await createVentaTransaccionalPg({
       schema,
       empresaId,
       clienteId,
@@ -243,26 +275,26 @@ export async function facturarPedidoWeb(params: {
       metodoPago: pago ? "tarjeta" : null,
       createdBy: params.createdBy,
       usuarioNombre: params.usuarioNombre,
-    },
-  );
+    }));
 
-  // El pedido queda confirmado y apuntando a su venta. Si otro clic llegó primero, no se pisa.
-  const { error: errU } = await sb
-    .from("web_pedido")
-    .update({
-      estado: "confirmado",
-      venta_id: ventaId,
-      cliente_id: clienteId,
-      confirmado_at: new Date().toISOString(),
-    })
-    .eq("id", pedidoId)
-    .is("venta_id", null);
-  if (errU)
-    console.error(
-      "[web/facturar] no se pudo marcar el pedido",
-      pedidoId,
-      errU.message,
-    );
+    // El pedido queda confirmado y apuntando a su venta. Si otro clic llegó primero, no se pisa.
+    const { error: errU } = await sb
+      .from("web_pedido")
+      .update({
+        estado: "confirmado",
+        venta_id: ventaId,
+        cliente_id: clienteId,
+        confirmado_at: new Date().toISOString(),
+      })
+      .eq("id", pedidoId)
+      .is("venta_id", null);
+    if (errU)
+      console.error(
+        "[web/facturar] no se pudo marcar el pedido",
+        pedidoId,
+        errU.message,
+      );
+  }
 
   // Igual que la caja: la venta ya ocurrió; si la factura falla se avisa y se puede facturar desde Ventas.
   let factura: ResultadoFacturarPedido["factura"] = null;
@@ -280,7 +312,7 @@ export async function facturarPedidoWeb(params: {
       tipoVenta: "CONTADO",
       fecha,
       fechaVencimiento: fecha,
-      observaciones,
+      // Sin `observaciones`: la tabla facturas de esta instancia no tiene esa columna y el insert falla entero.
     });
     factura = { id: r.facturaId, numero_factura: r.numeroFactura };
   } catch (e) {
