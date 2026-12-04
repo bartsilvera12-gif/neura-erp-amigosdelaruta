@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { RefreshCw, Plus, Trash2, Save, Globe, AlertCircle, Check } from "lucide-react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import CampoImagen from "@/components/web/CampoImagen";
+import PedidosWeb from "@/components/web/PedidosWeb";
 
 /**
  * Módulo Web: administra el contenido del sitio público
@@ -16,9 +17,10 @@ import CampoImagen from "@/components/web/CampoImagen";
  * copy de tienda y si el producto se publica o no.
  */
 
-export type SeccionWeb = "tienda" | "motos" | "faq" | "configuracion";
+export type SeccionWeb = "pedidos" | "tienda" | "motos" | "faq" | "configuracion";
 
 const SECCIONES: { id: SeccionWeb; label: string; href: string }[] = [
+  { id: "pedidos", label: "Pedidos y pagos", href: "/web/pedidos" },
   { id: "tienda", label: "Tienda", href: "/web" },
   { id: "motos", label: "Motos", href: "/web/motos" },
   { id: "faq", label: "FAQ", href: "/web/faq" },
@@ -132,7 +134,14 @@ export default function WebClient({ seccion }: { seccion: SeccionWeb }) {
   /** Borradores por fila: id (o "nuevo") -> valores editados sin guardar. */
   const [draft, setDraft] = useState<Record<string, Fila>>({});
 
+  /** Pedidos y pagos se carga solo; el botón Actualizar le avisa subiendo este número. */
+  const [recargaPedidos, setRecargaPedidos] = useState(0);
+
   const cargar = useCallback(async () => {
+    if (seccion === "pedidos") {
+      setCargando(false);
+      return;
+    }
     setCargando(true);
     setError(null);
     try {
@@ -146,7 +155,7 @@ export default function WebClient({ seccion }: { seccion: SeccionWeb }) {
     } finally {
       setCargando(false);
     }
-  }, []);
+  }, [seccion]);
 
   useEffect(() => {
     void cargar();
@@ -219,7 +228,7 @@ export default function WebClient({ seccion }: { seccion: SeccionWeb }) {
             <span className="text-[10px] font-semibold uppercase tracking-[0.18em]">Sitio web</span>
           </div>
           <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-            Contenido del sitio
+            {seccion === "pedidos" ? "Pedidos de la tienda" : "Contenido del sitio"}
           </h1>
           <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-slate-500">
             Lo que se edita acá es lo que publica amigosdelaruta.neura.com.py. Los viajes van en{" "}
@@ -235,7 +244,7 @@ export default function WebClient({ seccion }: { seccion: SeccionWeb }) {
         </div>
         <button
           type="button"
-          onClick={() => void cargar()}
+          onClick={() => (seccion === "pedidos" ? setRecargaPedidos((n) => n + 1) : void cargar())}
           className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:border-slate-400"
         >
           <RefreshCw className={`h-4 w-4 ${cargando ? "animate-spin" : ""}`} />
@@ -277,6 +286,7 @@ export default function WebClient({ seccion }: { seccion: SeccionWeb }) {
         <div className="py-20 text-center text-sm text-slate-500">Cargando…</div>
       ) : (
         <div className="mt-6 space-y-4">
+          {seccion === "pedidos" && <PedidosWeb recarga={recargaPedidos} />}
           {seccion === "tienda" && (
             <>
               <p className="text-sm text-slate-500">
