@@ -5,10 +5,12 @@ import {
   AlertCircle,
   Check,
   CreditCard,
+  FileText,
   MessageCircle,
   RotateCcw,
   Search,
 } from "lucide-react";
+import Link from "next/link";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import type { PagoPedidoWeb, PedidoWeb } from "@/lib/web/pedidos";
 
@@ -60,6 +62,9 @@ function whatsapp(tel: string): string | null {
 
 type Filtro = "todos" | "pagados" | "sin_pagar";
 
+const campo =
+  "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-[#4FAEB2] focus:ring-2 focus:ring-[#4FAEB2]/20";
+
 export default function PedidosWeb({ recarga }: { recarga: number }) {
   const [pedidos, setPedidos] = useState<PedidoWeb[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -67,6 +72,17 @@ export default function PedidosWeb({ recarga }: { recarga: number }) {
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<Filtro>("todos");
+  /** Pedido con el formulario de factura abierto, y lo que se va cargando. */
+  const [facturando, setFacturando] = useState<string | null>(null);
+  const [datosFac, setDatosFac] = useState({
+    razon_social: "",
+    documento: "",
+    email: "",
+  });
+  const [facturaNueva, setFacturaNueva] = useState<{
+    id: string;
+    numero: string;
+  } | null>(null);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -134,7 +150,15 @@ export default function PedidosWeb({ recarga }: { recarga: number }) {
   const devolver = async (pedido: PedidoWeb, p: PagoPedidoWeb) => {
     if (
       !window.confirm(
-        `¿Devolver ${gs(p.monto_gs)} del pedido ${pedido.numero} a la tarjeta de ${pedido.nombre ?? "el cliente"}?\n\nNo se puede deshacer.`,
+        `¿Devolver ${gs(p.monto_gs)} del pedido ${pedido.numero} a la tarjeta de ${pedido.nombre ?? "el cliente"}?${
+          pedido.factura
+            ? `
+
+La factura ${pedido.factura.numero_factura} NO se anula sola: anulala en Facturas.`
+            : ""
+        }
+
+No se puede deshacer.`,
       )
     )
       return;
@@ -154,6 +178,64 @@ export default function PedidosWeb({ recarga }: { recarga: number }) {
       };
       if (!j.success) throw new Error(j.error ?? "No se pudo devolver.");
       setAviso(j.data?.detalle ?? "Devuelto.");
+      await cargar();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error");
+    } finally {
+      setOcupado(null);
+    }
+  };
+
+  const abrirFactura = (pedido: PedidoWeb) => {
+    setFacturando(pedido.id);
+    setFacturaNueva(null);
+    setError(null);
+    setAviso(null);
+    setDatosFac({
+      razon_social: pedido.nombre ?? "",
+      documento: pedido.documento ?? "",
+      email: pedido.email ?? "",
+    });
+  };
+
+  const facturar = async (pedido: PedidoWeb) => {
+    setOcupado(pedido.id);
+    setError(null);
+    setAviso(null);
+    try {
+      const r = await fetchWithSupabaseSession(
+        `/api/web/pedidos/${pedido.id}/facturar`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(datosFac),
+        },
+      );
+      const j = (await r.json()) as {
+        success?: boolean;
+        data?: {
+          numeroControl: string;
+          factura: { id: string; numero_factura: string } | null;
+          facturaWarning: string | null;
+        };
+        error?: string;
+      };
+      if (!j.success || !j.data)
+        throw new Error(j.error ?? "No se pudo facturar.");
+      setFacturando(null);
+      if (j.data.factura) {
+        setFacturaNueva({
+          id: j.data.factura.id,
+          numero: j.data.factura.numero_factura,
+        });
+        setAviso(
+          `Pedido ${pedido.numero} facturado: venta ${j.data.numeroControl} y factura ${j.data.factura.numero_factura}. Falta enviarla a SIFEN desde la factura.`,
+        );
+      } else {
+        setError(
+          `Se registró la venta ${j.data.numeroControl}, pero no la factura: ${j.data.facturaWarning ?? "sin detalle"}.`,
+        );
+      }
       await cargar();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
@@ -216,7 +298,16 @@ export default function PedidosWeb({ recarga }: { recarga: number }) {
       {aviso && !error && (
         <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
           <Check className="h-4 w-4 shrink-0" />
-          <span>{aviso}</span>
+          <span className="flex-1">{aviso}</span>
+          {facturaNueva && (
+            <Link
+              href={`/facturas/${facturaNueva.id}`}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              Abrir factura
+            </Link>
+          )}
         </div>
       )}
 
@@ -256,17 +347,120 @@ export default function PedidosWeb({ recarga }: { recarga: number }) {
                     <span className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] text-slate-500">
                       {pedido.estado}
                     </span>
+                    {pedido.factura && (
+                      <Link
+                        href={`/facturas/${pedido.factura.id}`}
+                        className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-200"
+                      >
+                        <FileText className="h-3 w-3" />
+                        Factura {pedido.factura.numero_factura}
+                      </Link>
+                    )}
                   </div>
                   <div className="mt-1 text-xs text-slate-500">
                     {fecha(pedido.created_at)}
                   </div>
                 </div>
-                <div className="text-right">
+                <div className="flex items-center gap-3 text-right">
                   <div className="text-lg font-semibold text-slate-900">
                     {importe(pedido.total, pedido.moneda)}
                   </div>
+                  {!pedido.venta_id &&
+                    pedido.estado !== "cancelado" &&
+                    pedido.items.length > 0 &&
+                    facturando !== pedido.id && (
+                      <button
+                        type="button"
+                        disabled={ocupado !== null}
+                        onClick={() => abrirFactura(pedido)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#4FAEB2] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#3f9ea2] disabled:opacity-50"
+                      >
+                        <FileText className="h-4 w-4" />
+                        Facturar
+                      </button>
+                    )}
                 </div>
               </div>
+
+              {facturando === pedido.id && (
+                <div className="mt-4 rounded-xl border border-[#4FAEB2]/40 bg-[#4FAEB2]/5 p-4">
+                  <div className="text-sm font-semibold text-slate-800">
+                    Datos para la factura
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Se registra la venta (descuenta stock
+                    {pedido.pagado_at
+                      ? " y entra en la caja abierta como tarjeta"
+                      : ""}
+                    ) y se arma la factura. Después se envía a SIFEN desde la
+                    factura.
+                  </p>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                    <label className="text-xs font-medium text-slate-600">
+                      Nombre o razón social
+                      <input
+                        className={campo}
+                        value={datosFac.razon_social}
+                        onChange={(e) =>
+                          setDatosFac((d) => ({
+                            ...d,
+                            razon_social: e.target.value,
+                          }))
+                        }
+                      />
+                    </label>
+                    <label className="text-xs font-medium text-slate-600">
+                      RUC o cédula
+                      <input
+                        className={campo}
+                        placeholder="80012345-6 o 4567890"
+                        value={datosFac.documento}
+                        onChange={(e) =>
+                          setDatosFac((d) => ({
+                            ...d,
+                            documento: e.target.value,
+                          }))
+                        }
+                      />
+                    </label>
+                    <label className="text-xs font-medium text-slate-600">
+                      Email (opcional)
+                      <input
+                        className={campo}
+                        type="email"
+                        value={datosFac.email}
+                        onChange={(e) =>
+                          setDatosFac((d) => ({ ...d, email: e.target.value }))
+                        }
+                      />
+                    </label>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setFacturando(null)}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:border-slate-400"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        ocupado !== null ||
+                        datosFac.razon_social.trim().length < 3 ||
+                        !datosFac.documento.trim()
+                      }
+                      onClick={() => void facturar(pedido)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#4FAEB2] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#3f9ea2] disabled:opacity-50"
+                    >
+                      <FileText className="h-4 w-4" />
+                      {ocupado === pedido.id
+                        ? "Facturando…"
+                        : "Crear venta y factura"}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="mt-4 grid gap-4 md:grid-cols-2">
                 <div className="text-sm">
