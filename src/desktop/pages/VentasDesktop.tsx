@@ -194,9 +194,15 @@ export default function VentasDesktop() {
 
   useEffect(() => {
     let cancelled = false;
-    void cargar().finally(() => {
-      if (!cancelled) setCargando(false);
-    });
+    void cargar()
+      .then((ventas) => {
+        // /ventas?venta=<id> abre esa venta (lo usa el link de Pedidos y pagos del sitio web).
+        const id = new URLSearchParams(window.location.search).get("venta");
+        if (!cancelled && id) setDetalle(ventas.find((v) => v.id === id) ?? null);
+      })
+      .finally(() => {
+        if (!cancelled) setCargando(false);
+      });
     return () => {
       cancelled = true;
     };

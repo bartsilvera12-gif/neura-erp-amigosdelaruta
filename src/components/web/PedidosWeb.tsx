@@ -223,6 +223,8 @@ No se puede deshacer.`,
       if (!j.success || !j.data)
         throw new Error(j.error ?? "No se pudo facturar.");
       setFacturando(null);
+      // Primero se recarga (cargar() limpia el error) y después se muestra el resultado.
+      await cargar();
       if (j.data.factura) {
         setFacturaNueva({
           id: j.data.factura.id,
@@ -236,7 +238,6 @@ No se puede deshacer.`,
           `Se registró la venta ${j.data.numeroControl}, pero no la factura: ${j.data.facturaWarning ?? "sin detalle"}.`,
         );
       }
-      await cargar();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
     } finally {
@@ -347,6 +348,19 @@ No se puede deshacer.`,
                     <span className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] text-slate-500">
                       {pedido.estado}
                     </span>
+                    {pedido.venta_id && (
+                      <Link
+                        href={`/ventas?venta=${pedido.venta_id}`}
+                        className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-200"
+                      >
+                        Venta {pedido.venta_numero ?? ""}
+                      </Link>
+                    )}
+                    {pedido.venta_id && !pedido.factura && (
+                      <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">
+                        Sin factura: tocá Facturar
+                      </span>
+                    )}
                     {pedido.factura && (
                       <Link
                         href={`/facturas/${pedido.factura.id}`}

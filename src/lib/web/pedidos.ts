@@ -49,6 +49,7 @@ export interface PedidoWeb {
   created_at: string;
   /** La venta en la que se convirtió al facturarlo, y su factura. */
   venta_id: string | null;
+  venta_numero: string | null;
   factura: { id: string; numero_factura: string } | null;
   items: ItemPedidoWeb[];
   pagos: PagoPedidoWeb[];
@@ -106,11 +107,14 @@ export async function ultimosPedidosWeb(
     string,
     { id: string; numero_factura: string }
   >();
+  const numeroDeVenta = new Map<string, string>();
   if (ventaIds.length) {
     const { data: ventas } = await sb
       .from("ventas")
-      .select("id, factura_id")
+      .select("id, factura_id, numero_control")
       .in("id", ventaIds);
+    for (const v of (ventas ?? []) as Fila[])
+      numeroDeVenta.set(String(v.id), String(v.numero_control ?? ""));
     const facIds = ((ventas ?? []) as Fila[])
       .map((v) => v.factura_id)
       .filter(Boolean)
@@ -188,6 +192,9 @@ export async function ultimosPedidosWeb(
     pago_referencia: (p.pago_referencia as string) ?? null,
     created_at: String(p.created_at),
     venta_id: p.venta_id ? String(p.venta_id) : null,
+    venta_numero: p.venta_id
+      ? (numeroDeVenta.get(String(p.venta_id)) ?? null)
+      : null,
     factura: p.venta_id
       ? (facturaDeVenta.get(String(p.venta_id)) ?? null)
       : null,
