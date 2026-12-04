@@ -2914,8 +2914,9 @@ export default function ClienteDetalleClient({
                 </p>
               </div>
               <div>
-                <label className={labelClass}>Tipo de operación</label>
+                <label htmlFor="fac-contado-operacion" className={labelClass}>Tipo de operación</label>
                 <select
+                  id="fac-contado-operacion"
                   value={facContadoOperacion}
                   onChange={(e) => setFacContadoOperacion(e.target.value as "servicio" | "mercaderia" | "otra")}
                   className={inputClass}
@@ -2927,8 +2928,9 @@ export default function ClienteDetalleClient({
               </div>
               {cliente.moneda_preferida !== "USD" ? (
                 <div>
-                  <label className={labelClass}>El monto ingresado</label>
+                  <label htmlFor="fac-contado-sin-iva" className={labelClass}>El monto ingresado</label>
                   <select
+                    id="fac-contado-sin-iva"
                     value={facContadoSinIva ? "sin" : "con"}
                     onChange={(e) => setFacContadoSinIva(e.target.value === "sin")}
                     className={inputClass}
