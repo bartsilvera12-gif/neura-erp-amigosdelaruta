@@ -4,7 +4,7 @@ import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
 import { emitEvent, EVENT_TYPES } from "@/lib/integrations/events";
 import { fechaMasDiasCalendario, fechaVencimientoSuscripcion, toCalendarDateStr } from "@/lib/fechas/calendario";
-import { montosFacturaItemParaInsert, tasaIvaDesdeIvaTipo } from "@/lib/facturacion/factura-item-montos";
+import { montosFacturaItemParaInsert, tasaIvaDesdeIvaTipo, totalConIvaDesdeBase } from "@/lib/facturacion/factura-item-montos";
 import { descripcionLineaFacturaPorDefecto, parseFacturaPostTipo } from "@/lib/facturacion/factura-post-tipo";
 import { obtenerSiguienteNumeroFacturaEmpresa } from "@/lib/facturacion/factura-suscripcion-servidor";
 
@@ -155,6 +155,14 @@ export async function POST(request: NextRequest) {
     if (monto == null || Number(monto) < 0) {
       return NextResponse.json(errorResponse("monto debe ser >= 0"), { status: 400 });
     }
+    /**
+     * `precio_incluye_iva` (opcional, default true): si es false, `monto` es el precio SIN IVA
+     * y se le suma el IVA de la tasa elegida (solo GS). El total guardado es el precio con IVA.
+     */
+    const precioSinIva = body.precio_incluye_iva === false && body.moneda !== "USD";
+    const montoNum = precioSinIva
+      ? totalConIvaDesdeBase(Number(monto), tasaIvaItem)
+      : Number(monto);
 
     const parsedTipo = parseFacturaPostTipo(tipo);
     if (!parsedTipo.ok) {
@@ -185,8 +193,8 @@ export async function POST(request: NextRequest) {
       numero_factura: numeroFactura,
       fecha: fechaNorm,
       fecha_vencimiento: fechaVenc,
-      monto: Number(monto),
-      saldo: Number(monto),
+      monto: montoNum,
+      saldo: montoNum,
       estado: "Pendiente",
       tipo: tipoFac,
       moneda: moneda === "USD" ? "USD" : "GS",
@@ -208,10 +216,10 @@ export async function POST(request: NextRequest) {
       descripcion_linea || descripcionLineaFacturaPorDefecto(tipoFac);
     const mon = insert.moneda;
     const lineaUi = montosFacturaItemParaInsert({
-      totalLinea: Number(monto),
+      totalLinea: montoNum,
       moneda: mon,
       cantidad: 1,
-      precioUnitario: Number(monto),
+      precioUnitario: montoNum,
       tasaIva: tasaIvaItem,
     });
     const { error: errItem } = await supabase.from("factura_items").insert({

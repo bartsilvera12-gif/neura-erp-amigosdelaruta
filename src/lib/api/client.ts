@@ -363,6 +363,8 @@ export async function apiCreateFactura(data: {
   dia_vencimiento?: number;
   /** IVA puntual por factura (default `iva_10` para preservar comportamiento). */
   iva_tipo?: "exenta" | "iva_5" | "iva_10";
+  /** false = el monto es el precio SIN IVA y el servidor suma el IVA (solo GS). Default true. */
+  precio_incluye_iva?: boolean;
   /** Marca la factura como comisionable (override durable). Requiere `vendedor_usuario_id`. */
   comisionable?: boolean;
   /** Vendedor que se lleva la comisión de esta factura (obligatorio si `comisionable`). */

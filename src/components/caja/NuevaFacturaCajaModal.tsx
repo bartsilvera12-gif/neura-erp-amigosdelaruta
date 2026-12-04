@@ -9,7 +9,14 @@ const INPUT =
   "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-[#4FAEB2] focus:outline-none focus:ring-2 focus:ring-[#4FAEB2]/30";
 const LABEL = "block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 mb-1";
 
+import {
+  montosFacturaItemGsPrecioIncluyeIva,
+  totalConIvaDesdeBase,
+  type TasaIvaItem,
+} from "@/lib/facturacion/factura-item-montos";
+
 type IvaTipo = "iva_10" | "iva_5" | "exenta";
+type Operacion = "servicio" | "mercaderia" | "otra";
 
 type FacturaCreada = { id: string; numero_factura?: string };
 
@@ -22,6 +29,8 @@ export function NuevaFacturaCajaModal({ open, onClose }: { open: boolean; onClos
   const [descripcion, setDescripcion] = useState("");
   const [montoStr, setMontoStr] = useState("");
   const [iva, setIva] = useState<IvaTipo>("iva_10");
+  const [operacion, setOperacion] = useState<Operacion>("servicio");
+  const [incluyeIva, setIncluyeIva] = useState(true);
   const [fecha, setFecha] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +53,8 @@ export function NuevaFacturaCajaModal({ open, onClose }: { open: boolean; onClos
       setDescripcion("");
       setMontoStr("");
       setIva("iva_10");
+      setOperacion("servicio");
+      setIncluyeIva(true);
       setFecha(hoyYmdLocal());
       setError(null);
       setCreada(null);
@@ -64,6 +75,9 @@ export function NuevaFacturaCajaModal({ open, onClose }: { open: boolean; onClos
   if (!open) return null;
 
   const monto = soloDigitos(montoStr);
+  const tasa: TasaIvaItem = iva === "exenta" ? 0 : iva === "iva_5" ? 5 : 10;
+  const totalFac = incluyeIva ? monto : totalConIvaDesdeBase(monto, tasa);
+  const desglose = montosFacturaItemGsPrecioIncluyeIva(totalFac, tasa);
 
   async function crear() {
     setError(null);
@@ -95,8 +109,11 @@ export function NuevaFacturaCajaModal({ open, onClose }: { open: boolean; onClos
           monto,
           tipo: "contado",
           moneda: "GS",
-          descripcion_linea: descripcion.trim() || "Servicio",
+          descripcion_linea:
+            descripcion.trim() ||
+            (operacion === "mercaderia" ? "Venta de mercaderías" : operacion === "otra" ? "Otras operaciones" : "Servicio"),
           iva_tipo: iva,
+          precio_incluye_iva: incluyeIva,
         }),
       });
       const rfj = await rf.json();
@@ -196,7 +213,6 @@ export function NuevaFacturaCajaModal({ open, onClose }: { open: boolean; onClos
                   onChange={(e) => setMontoStr(e.target.value)}
                   placeholder="0"
                 />
-                {monto > 0 && <p className="mt-1 text-[11px] text-slate-400">{fmtGs(monto)} (IVA incluido)</p>}
               </div>
               <div>
                 <label className={LABEL}>Tipo de IVA</label>
@@ -211,6 +227,31 @@ export function NuevaFacturaCajaModal({ open, onClose }: { open: boolean; onClos
                 <input className={INPUT} type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
               </div>
             </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className={LABEL}>Tipo de operación</label>
+                <select className={INPUT} value={operacion} onChange={(e) => setOperacion(e.target.value as Operacion)}>
+                  <option value="servicio">Prestación de servicios</option>
+                  <option value="mercaderia">Venta de mercaderías</option>
+                  <option value="otra">Otras operaciones</option>
+                </select>
+              </div>
+              <div>
+                <label className={LABEL}>El monto ingresado</label>
+                <select className={INPUT} value={incluyeIva ? "con" : "sin"} onChange={(e) => setIncluyeIva(e.target.value === "con")}>
+                  <option value="con">Incluye IVA</option>
+                  <option value="sin">No incluye IVA (se suma)</option>
+                </select>
+              </div>
+            </div>
+            {monto > 0 && (
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                <div className="flex justify-between"><span>Subtotal (sin IVA)</span><span>{fmtGs(desglose.subtotal)}</span></div>
+                <div className="flex justify-between"><span>{iva === "exenta" ? "IVA (exenta)" : iva === "iva_5" ? "IVA 5%" : "IVA 10%"}</span><span>{fmtGs(desglose.iva)}</span></div>
+                <div className="flex justify-between font-semibold text-slate-900"><span>Total a facturar</span><span>{fmtGs(desglose.total)}</span></div>
+              </div>
+            )}
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">

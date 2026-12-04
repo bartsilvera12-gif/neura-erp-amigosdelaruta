@@ -20,6 +20,13 @@ export function montosFacturaItemGsPrecioIncluyeIva(
   return { subtotal, iva, total: T };
 }
 
+/** Precio SIN IVA → total con IVA (redondeo a guaraní entero). */
+export function totalConIvaDesdeBase(base: number, tasa: TasaIvaItem = 10): number {
+  const b = Math.round(Math.max(0, Number(base)));
+  if (tasa === 0) return b;
+  return Math.round(b * (tasa === 5 ? 1.05 : 1.1));
+}
+
 /** Compat: comportamiento histórico (IVA 10%). */
 export function montosFacturaItemGsPrecioIncluyeIva10(totalLineaConIva: number) {
   return montosFacturaItemGsPrecioIncluyeIva(totalLineaConIva, 10);

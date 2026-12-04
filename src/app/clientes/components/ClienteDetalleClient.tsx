@@ -52,6 +52,11 @@ import { useBancosActivos } from "@/shared/hooks/useBancosActivos";
 import { SifenEstadoBadge } from "@/components/sifen/SifenEstadoBadge";
 import { useFacturaSifenEstados } from "@/hooks/useFacturaSifenEstados";
 import MontoInput from "@/components/ui/MontoInput";
+import {
+  montosFacturaItemGsPrecioIncluyeIva,
+  totalConIvaDesdeBase,
+  type TasaIvaItem,
+} from "@/lib/facturacion/factura-item-montos";
 import { getPlanes } from "@/lib/planes/storage";
 import { hoyYmdLocal, vencimientoPeriodo } from "@/lib/fechas/calendario";
 import type { Cliente, NotaCliente } from "@/lib/clientes/types";
@@ -478,6 +483,8 @@ export default function ClienteDetalleClient({
     descripcion: string;
     iva_tipo: "exenta" | "iva_5" | "iva_10";
   }>({ monto: "", descripcion: "Venta al contado", iva_tipo: "iva_10" });
+  const [facContadoSinIva, setFacContadoSinIva] = useState(false);
+  const [facContadoOperacion, setFacContadoOperacion] = useState<"servicio" | "mercaderia" | "otra">("mercaderia");
   const [guardandoFacturaContado, setGuardandoFacturaContado] = useState(false);
   /** Error visible en el modal "Factura al contado". Antes la API podía fallar (p. ej. PGRST106
    *  para tenants erp_* no expuestos) y el botón parecía "no hacer nada". Ahora exponemos el motivo. */
@@ -1137,8 +1144,15 @@ export default function ClienteDetalleClient({
         monto,
         tipo: "contado",
         moneda: cliente.moneda_preferida ?? "GS",
-        descripcion_linea: formFacturaContado.descripcion.trim() || "Venta al contado",
+        descripcion_linea:
+          formFacturaContado.descripcion.trim() ||
+          (facContadoOperacion === "servicio"
+            ? "Prestación de servicios"
+            : facContadoOperacion === "otra"
+              ? "Otras operaciones"
+              : "Venta al contado"),
         iva_tipo: formFacturaContado.iva_tipo,
+        precio_incluye_iva: !facContadoSinIva,
       });
       if (!result.ok) {
         setErrorFacturaContado(result.error);
@@ -2899,6 +2913,47 @@ export default function ClienteDetalleClient({
                   Aplica solo a esta factura. Default IVA 10%.
                 </p>
               </div>
+              <div>
+                <label className={labelClass}>Tipo de operación</label>
+                <select
+                  value={facContadoOperacion}
+                  onChange={(e) => setFacContadoOperacion(e.target.value as "servicio" | "mercaderia" | "otra")}
+                  className={inputClass}
+                >
+                  <option value="mercaderia">Venta de mercaderías</option>
+                  <option value="servicio">Prestación de servicios</option>
+                  <option value="otra">Otras operaciones</option>
+                </select>
+              </div>
+              {cliente.moneda_preferida !== "USD" ? (
+                <div>
+                  <label className={labelClass}>El monto ingresado</label>
+                  <select
+                    value={facContadoSinIva ? "sin" : "con"}
+                    onChange={(e) => setFacContadoSinIva(e.target.value === "sin")}
+                    className={inputClass}
+                  >
+                    <option value="con">Incluye IVA</option>
+                    <option value="sin">No incluye IVA (se suma)</option>
+                  </select>
+                  {(() => {
+                    const m = Math.round(parseFloat(formFacturaContado.monto) || 0);
+                    if (m <= 0) return null;
+                    const t: TasaIvaItem =
+                      formFacturaContado.iva_tipo === "exenta" ? 0 : formFacturaContado.iva_tipo === "iva_5" ? 5 : 10;
+                    const total = facContadoSinIva ? totalConIvaDesdeBase(m, t) : m;
+                    const d = montosFacturaItemGsPrecioIncluyeIva(total, t);
+                    const f = (n: number) => `Gs. ${Math.round(n).toLocaleString("es-PY")}`;
+                    return (
+                      <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 space-y-0.5">
+                        <div className="flex justify-between"><span>Subtotal (sin IVA)</span><span>{f(d.subtotal)}</span></div>
+                        <div className="flex justify-between"><span>IVA {t === 0 ? "(exenta)" : `${t}%`}</span><span>{f(d.iva)}</span></div>
+                        <div className="flex justify-between font-semibold text-slate-900"><span>Total a facturar</span><span>{f(d.total)}</span></div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              ) : null}
               {errorFacturaContado ? (
                 <div
                   role="alert"
