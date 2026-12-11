@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, MessageCircle, ShoppingCart, Users, Menu } from "lucide-react";
+import { LayoutDashboard, Route, ShoppingCart, Users, Menu } from "lucide-react";
 
 /**
  * Navegación inferior fija para la UI mobile. 5 secciones primarias + "Más" que abre
@@ -25,13 +25,13 @@ type NavItem = {
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Inicio", icon: LayoutDashboard },
-  {
-    href: "/dashboard/conversaciones",
-    label: "Chats",
-    icon: MessageCircle,
-    matchPrefix: "/dashboard/conversaciones",
-  },
-  { href: "/ventas", label: "Ventas", icon: ShoppingCart, matchPrefix: "/ventas" },
+  /*
+   * "Chats" (Omnicanal) salio de la barra: esta instancia no tiene ese modulo,
+   * asi que el acceso directo rebotaba. En su lugar va Eventos, que es el
+   * modulo propio del club (viajes, salidas y reservas).
+   */
+  { href: "/eventos", label: "Eventos", icon: Route, matchPrefix: "/eventos" },
+  { href: "/ventas", label: "Caja", icon: ShoppingCart, matchPrefix: "/ventas" },
   { href: "/clientes", label: "Clientes", icon: Users, matchPrefix: "/clientes" },
 ];
 

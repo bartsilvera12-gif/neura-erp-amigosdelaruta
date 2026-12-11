@@ -4,35 +4,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import {
-  BarChart3,
-  Banknote,
-  // BookOpen, // COMENTADO: lo usaba solo «Ayuda en línea»
-  Building2,
-  CalendarDays,
-  FileText,
-  FolderKanban,
-  LayoutDashboard,
-  ListChecks,
-  LogOut,
-  Megaphone,
-  MessageCircle,
-  Package,
-  Percent,
-  Receipt,
-  ScrollText,
-  Search,
-  SendHorizontal,
-  Settings,
-  ShoppingCart,
-  Sparkles,
-  Tags,
-  Ticket,
-  TrendingUp,
-  UserCog,
-  Users,
-  X,
-} from "lucide-react";
+import { LogOut, Search, X } from "lucide-react";
+import { MENU_FAMILIES, MENU_STRUCTURE } from "@/components/layout/menu-instancia";
 import { signOut } from "@/lib/auth";
 import { useRouter } from "next/navigation";
 
@@ -53,6 +26,13 @@ type Item = {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  /** Sub-item de un modulo (se muestra indentado y mas chico). */
+  hijo?: boolean;
+  /**
+   * Solo se marca activo con la ruta exacta. Lo usan los padres que tienen
+   * hijos colgando: sin esto, estando en /eventos/reservas se pintaban los dos.
+   */
+  exacto?: boolean;
 };
 
 type Section = {
@@ -60,118 +40,64 @@ type Section = {
   items: Item[];
 };
 
-/**
- * Mismas familias que el sidebar desktop (Sidebar.tsx · MENU_FAMILIES), para que
- * la navegación sea coherente en ambos dispositivos. Solo agrupamiento visual:
- * mismas rutas/labels, sin inventar módulos ni cambiar permisos.
- */
 /*
- * Rutas que esta instancia NO tiene.
+ * De donde sale el menu del celular.
  *
- * El menu de escritorio recorta por `INSTANCIA_MENU_KEYS_PERMITIDAS`; este no
- * recortaba por nada, asi que el celular mostraba el catalogo completo del
- * sistema base —Omnicanal, Marketing Ops, Sorteos, CRM— y Amigos de la Ruta
- * veia entradas que al abrirlas rebotan.
+ * Antes habia aca una copia a mano del catalogo: un arreglo `SECTIONS_COMPLETO`
+ * con rutas escritas de nuevo y una lista de rutas a descartar. Se desincronizo
+ * —mostraba Omnicanal, Marketing Ops, Sorteos, CRM, Planes y Comisiones, que
+ * esta instancia no tiene, y no mostraba Web, Eventos ni Operacion, que si—
+ * porque cada modulo nuevo habia que acordarse de agregarlo en dos lugares.
  *
- * Se filtra por prefijo de ruta para no depender de que el modulo este o no
- * en `empresa_modulos`: lo que no corresponde a esta instancia no se muestra,
- * punto. Si algun dia se habilita alguno, se saca de esta lista.
+ * Ahora lee el MISMO catalogo que la barra de escritorio
+ * (`components/layout/menu-instancia.ts`): los mismos items, los mismos labels
+ * y las mismas familias, recortados por `INSTANCIA_MENU_KEYS_PERMITIDAS`. Un
+ * modulo que se habilita o se quita vale para los dos de una.
+ *
+ * Los hijos (Bancos, Conciliacion, Reservas, Web > Configuracion...) se
+ * muestran indentados debajo del padre: en el celular no hay submenus
+ * desplegables, y si no se listan no hay forma de llegar a esas pantallas.
+ *
+ * Como antes, esto es solo visibilidad: el permiso real lo aplican AuthGuard y
+ * cada API en el servidor.
  */
-const RUTAS_FUERA_DE_ESTA_INSTANCIA = [
-  "/dashboard/conversaciones",
-  /* No es hija de la anterior: su ruta es otra, no un subcamino. */
-  "/dashboard/conversaciones-finalizadas",
-  "/dashboard/monitoreo",
-  "/dashboard/campanas",
-  "/dashboard/etiquetas",
-  "/dashboard/marketing-ops",
-  "/sorteos",
-  "/crm",
-  "/planes",
-  "/comisiones",
-  "/dashboard/proyectos",
-];
+const SECTIONS: Section[] = (() => {
+  const porKey = new Map(MENU_STRUCTURE.map((it) => [it.key, it]));
+  const usadas = new Set<string>();
 
-const SECTIONS_COMPLETO: Section[] = [
-  {
-    title: "Inicio",
-    items: [
-      { href: "/", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/dashboard/gerencia", label: "Gerencia", icon: TrendingUp },
-    ],
-  },
-  {
-    title: "Comercial",
-    items: [
-      { href: "/clientes", label: "Clientes", icon: Users },
-      { href: "/crm", label: "CRM Funnel", icon: Sparkles },
-      { href: "/gestion-clientes", label: "Gestión Clientes", icon: Users },
-      { href: "/ventas", label: "Caja", icon: ShoppingCart },
-      { href: "/comisiones", label: "Comisiones", icon: Percent },
-      { href: "/planes", label: "Planes", icon: FileText },
-      { href: "/dashboard/agenda", label: "Agenda", icon: CalendarDays },
-    ],
-  },
-  {
-    title: "Finanzas",
-    items: [
-      { href: "/pagos", label: "Cobros", icon: Banknote },
-      { href: "/gastos", label: "Gastos y Servicios", icon: Receipt },
-      { href: "/compras", label: "Compras", icon: Package },
-      { href: "/compras/ordenes", label: "Órdenes de Compra", icon: Package },
-      { href: "/compras/recepciones", label: "Recepciones", icon: Package },
-      { href: "/notas-credito", label: "Notas de crédito", icon: ScrollText },
-      { href: "/reportes", label: "Reportes", icon: BarChart3 },
-    ],
-  },
-  {
-    title: "Operaciones",
-    items: [
-      { href: "/inventario", label: "Inventario", icon: Package },
-      { href: "/compras", label: "Compras", icon: Package },
-      { href: "/proveedores", label: "Proveedores", icon: Building2 },
-      { href: "/dashboard/proyectos", label: "Proyectos", icon: FolderKanban },
-    ],
-  },
-  {
-    title: "Omnicanal",
-    items: [
-      { href: "/dashboard/conversaciones", label: "Conversaciones", icon: MessageCircle },
-      { href: "/dashboard/conversaciones-finalizadas", label: "Finalizadas", icon: ListChecks },
-      { href: "/dashboard/monitoreo", label: "Monitoreo", icon: Sparkles },
-      { href: "/dashboard/campanas", label: "Campañas", icon: SendHorizontal },
-      { href: "/dashboard/etiquetas", label: "Etiquetas", icon: Tags },
-    ],
-  },
-  {
-    title: "Marketing y Automatización",
-    items: [
-      { href: "/dashboard/marketing-ops", label: "Marketing Ops", icon: Megaphone },
-      { href: "/sorteos", label: "Sorteos", icon: Ticket },
-    ],
-  },
-  {
-    title: "Administración",
-    items: [
-      { href: "/usuarios", label: "RRHH", icon: UserCog },
-      { href: "/configuracion", label: "Configuración", icon: Settings },
-    ],
-  },
-  // Grupo "Soporte" (Ayuda en línea) — COMENTADO, igual que en la barra de
-  // escritorio: apunta a una base de conocimiento que en esta instancia está vacía.
-  // {
-  //   title: "Soporte",
-  //   items: [{ href: "/ayuda", label: "Ayuda en línea", icon: BookOpen }],
-  // },
-];
+  const secciones: Section[] = MENU_FAMILIES.map((fam) => {
+    const items: Item[] = [];
+    for (const key of fam.itemKeys) {
+      const it = porKey.get(key);
+      if (!it) continue;
+      usadas.add(key);
+      items.push({
+        href: it.href,
+        label: it.label,
+        icon: it.icon,
+        exacto: (it.children?.length ?? 0) > 0,
+      });
+      for (const hijo of it.children ?? []) {
+        /* El primer hijo suele repetir la ruta del padre (p. ej. Compras >
+           Compras); no se duplica. */
+        if (hijo.href === it.href) continue;
+        items.push({ href: hijo.href, label: hijo.label, icon: it.icon, hijo: true });
+      }
+    }
+    return { title: fam.title, items };
+  }).filter((s) => s.items.length > 0);
 
-/** Lo que esta instancia sí muestra. Una sección que queda vacía desaparece. */
-const SECTIONS: Section[] = SECTIONS_COMPLETO.map((s) => ({
-  ...s,
-  items: s.items.filter(
-    (it) => !RUTAS_FUERA_DE_ESTA_INSTANCIA.some((r) => it.href === r || it.href.startsWith(`${r}/`))
-  ),
-})).filter((s) => s.items.length > 0);
+  /* Red de seguridad: un item habilitado que no este en ninguna familia no
+     desaparece, cae en "Otros". */
+  const sueltos = MENU_STRUCTURE.filter((it) => !usadas.has(it.key));
+  if (sueltos.length > 0) {
+    secciones.push({
+      title: "Otros",
+      items: sueltos.map((it) => ({ href: it.href, label: it.label, icon: it.icon })),
+    });
+  }
+  return secciones;
+})();
 
 export default function MobileMenu({
   open,
@@ -291,25 +217,32 @@ export default function MobileMenu({
                 <ul>
                   {section.items.map((item) => {
                     const Icon = item.icon;
-                    const active =
-                      pathname === item.href ||
-                      (item.href !== "/" && pathname.startsWith(item.href + "/"));
+                    const active = item.exacto
+                      ? pathname === item.href
+                      : pathname === item.href ||
+                        (item.href !== "/" && pathname.startsWith(item.href + "/"));
                     return (
                       <li key={item.href}>
                         <Link
                           href={item.href}
                           onClick={onClose}
-                          className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
+                          className={`flex items-center gap-3 rounded-lg py-2.5 transition-colors ${
+                            item.hijo ? "pl-9 pr-3 text-[13px]" : "px-3 text-sm"
+                          } ${
                             active
                               ? "bg-[#7DCFD2]/15 font-semibold text-white"
-                              : "text-slate-300 hover:bg-white/[0.04] hover:text-white"
+                              : item.hijo
+                                ? "text-slate-400 hover:bg-white/[0.04] hover:text-white"
+                                : "text-slate-300 hover:bg-white/[0.04] hover:text-white"
                           }`}
                         >
-                          <Icon
-                            className={`h-[18px] w-[18px] shrink-0 ${
-                              active ? "text-[#7DCFD2]" : "text-slate-400"
-                            }`}
-                          />
+                          {item.hijo ? null : (
+                            <Icon
+                              className={`h-[18px] w-[18px] shrink-0 ${
+                                active ? "text-[#7DCFD2]" : "text-slate-400"
+                              }`}
+                            />
+                          )}
                           <span className="flex-1 truncate">{item.label}</span>
                         </Link>
                       </li>
