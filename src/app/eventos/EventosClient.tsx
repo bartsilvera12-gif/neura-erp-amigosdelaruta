@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { RefreshCw, Route, Save, Plus, Trash2, AlertCircle, Check } from "lucide-react";
+import { useConfirmar } from "@/components/ui/ConfirmarDialogo";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import CampoImagen from "@/components/web/CampoImagen";
 
@@ -85,6 +86,8 @@ const input =
 const lbl = "mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500";
 
 export default function EventosClient({ seccion }: { seccion: SeccionEventos }) {
+  /* Confirmación propia del ERP en lugar del cuadro del navegador. */
+  const { confirmar, dialogo } = useConfirmar();
   const pathname = usePathname() ?? "/eventos";
   const [data, setData] = useState<Datos>(VACIO);
   const [cargando, setCargando] = useState(true);
@@ -143,7 +146,7 @@ export default function EventosClient({ seccion }: { seccion: SeccionEventos }) 
 
   const borrar = useCallback(
     async (tipo: "evento" | "salida" | "paquete" | "reserva", id: string, etiqueta: string) => {
-      if (!window.confirm(`¿Borrar ${etiqueta}? No se puede deshacer.`)) return;
+      if (!(await confirmar(`¿Borrar ${etiqueta}?`, { detalle: "No se puede deshacer.", confirmarTexto: "Borrar", peligro: true }))) return;
       setError(null);
       setOkMsg(null);
       try {
@@ -159,7 +162,7 @@ export default function EventosClient({ seccion }: { seccion: SeccionEventos }) 
         setError(e instanceof Error ? e.message : "Error");
       }
     },
-    [cargar]
+    [cargar, confirmar]
   );
 
   const setCampo = (clave: string, campo: string, valor: unknown) =>
@@ -337,7 +340,9 @@ export default function EventosClient({ seccion }: { seccion: SeccionEventos }) 
   );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <>
+      {dialogo}
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-[#4FAEB2]">
@@ -896,7 +901,8 @@ export default function EventosClient({ seccion }: { seccion: SeccionEventos }) 
           ]}
         />
       )}
-    </div>
+      </div>
+    </>
   );
 }
 
