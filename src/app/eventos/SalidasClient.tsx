@@ -10,7 +10,9 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
+import { useConfirmar } from "@/components/ui/ConfirmarDialogo";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
+import CampoImagen from "@/components/web/CampoImagen";
 
 /**
  * Eventos — UNA pantalla.
@@ -132,6 +134,8 @@ function plata(n: number, moneda: string): string {
 }
 
 export default function SalidasClient() {
+  /* Confirmación propia del ERP en lugar del cuadro del navegador. */
+  const { confirmar, dialogo } = useConfirmar();
   const [data, setData] = useState<Datos>(VACIO);
   const [op, setOp] = useState<Operacion>(OP_VACIA);
   const [cargando, setCargando] = useState(true);
@@ -139,7 +143,7 @@ export default function SalidasClient() {
   const [ok, setOk] = useState<string | null>(null);
   const [guardando, setGuardando] = useState<string | null>(null);
   const [abierta, setAbierta] = useState<string | null>(null);
-  const [solapa, setSolapa] = useState<"precios" | "inscriptos" | "preparacion" | "costos">("precios");
+  const [solapa, setSolapa] = useState<"viaje" | "precios" | "inscriptos" | "preparacion" | "costos">("precios");
   const [nuevaAbierta, setNuevaAbierta] = useState(false);
   const [draft, setDraft] = useState<Record<string, Fila>>({});
 
@@ -210,7 +214,7 @@ export default function SalidasClient() {
 
   const borrarEv = useCallback(
     async (tipo: "evento" | "salida" | "paquete" | "reserva", id: string, etiqueta: string) => {
-      if (!window.confirm(`¿Borrar ${etiqueta}? No se puede deshacer.`)) return;
+      if (!(await confirmar(`¿Borrar ${etiqueta}?`, { detalle: "No se puede deshacer.", confirmarTexto: "Borrar", peligro: true }))) return;
       setError(null);
       try {
         const r = await fetchWithSupabaseSession(
@@ -225,7 +229,7 @@ export default function SalidasClient() {
         setError(e instanceof Error ? e.message : "Error");
       }
     },
-    [cargar]
+    [cargar, confirmar]
   );
 
   const guardarOp = useCallback(
@@ -254,7 +258,7 @@ export default function SalidasClient() {
 
   const borrarOp = useCallback(
     async (tipo: "tarea" | "costo", id: string, etiqueta: string) => {
-      if (!window.confirm(`¿Borrar ${etiqueta}?`)) return;
+      if (!(await confirmar(`¿Borrar ${etiqueta}?`, { confirmarTexto: "Borrar", peligro: true }))) return;
       try {
         await fetchWithSupabaseSession(`/api/operacion?tipo=${tipo}&id=${encodeURIComponent(id)}`, {
           method: "DELETE",
@@ -264,7 +268,7 @@ export default function SalidasClient() {
         setError("No se pudo borrar.");
       }
     },
-    [cargar]
+    [cargar, confirmar]
   );
 
   const eventoDe = useCallback(
@@ -391,7 +395,9 @@ export default function SalidasClient() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <>
+      {dialogo}
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[#4FAEB2]">Viajes</div>
@@ -663,6 +669,7 @@ export default function SalidasClient() {
                   <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-4">
                     <div className="mb-4 flex flex-wrap gap-1">
                       {([
+                        ["viaje", "Viaje"],
                         ["precios", "Precios"],
                         ["inscriptos", "Inscriptos"],
                         ["preparacion", "Preparación"],
@@ -680,6 +687,16 @@ export default function SalidasClient() {
                         </button>
                       ))}
                     </div>
+
+                    {solapa === "viaje" && ev && (
+                      <Viaje
+                        evento={ev}
+                        guardando={guardando}
+                        val={val}
+                        setCampo={setCampo}
+                        onGuardar={guardarEv}
+                      />
+                    )}
 
                     {solapa === "precios" && (
                       <Precios
@@ -740,7 +757,8 @@ export default function SalidasClient() {
           })}
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -1149,6 +1167,128 @@ function Costos({
           Agregar
         </button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Los datos del viaje, editables desde cualquiera de sus fechas.
+ *
+ * Al unificar la pantalla se me habia caido esto: el nombre, la descripcion y
+ * sobre todo la FOTO de portada solo se podian cargar en la vieja pestaña
+ * "Viajes", que ya no existe. Sin foto el sitio muestra el viaje vacio.
+ *
+ * Lo que se edita acá es del viaje, no de la fecha: cambiarlo cambia todas sus
+ * salidas. Por eso lo dice el cartel.
+ */
+function Viaje({
+  evento, guardando, val, setCampo, onGuardar,
+}: {
+  evento: Fila;
+  guardando: string | null;
+  val: ValFn;
+  setCampo: SetFn;
+  onGuardar: (tipo: "evento" | "salida" | "paquete" | "reserva", id: string | null, valores: Fila, clave: string) => Promise<Fila | null>;
+}) {
+  const id = String(evento.id);
+  const clave = `ev:${id}`;
+  const dato = (campo: string, porDefecto: unknown = "") => {
+    const v = val(clave, campo, undefined);
+    return v !== undefined ? v : (evento[campo] ?? porDefecto);
+  };
+
+  return (
+    <div className="space-y-4">
+      <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        Esto es del viaje, no de esta fecha: si lo cambiás, cambia en todas sus salidas.
+      </p>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <div className={lbl}>Nombre</div>
+          <input
+            className={input}
+            value={String(textoEs(dato("nombre")))}
+            onChange={(e) => setCampo(clave, "nombre", { es: e.target.value })}
+          />
+        </div>
+        <div>
+          <div className={lbl}>Estado</div>
+          <select
+            className={input}
+            value={String(dato("estado", "borrador"))}
+            onChange={(e) => setCampo(clave, "estado", e.target.value)}
+          >
+            <option value="borrador">Borrador — no se ve en la web</option>
+            <option value="publicado">Publicado</option>
+            <option value="cerrado">Cerrado</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <div className={lbl}>Resumen (lo que se lee en el sitio)</div>
+        <textarea
+          rows={3}
+          className={input}
+          value={String(textoEs(dato("resumen")))}
+          onChange={(e) => setCampo(clave, "resumen", { es: e.target.value })}
+        />
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div>
+          <div className={lbl}>País</div>
+          <input
+            className={input}
+            value={String(dato("pais"))}
+            onChange={(e) => setCampo(clave, "pais", e.target.value)}
+          />
+        </div>
+        <div>
+          <div className={lbl}>Ciudad</div>
+          <input
+            className={input}
+            value={String(dato("ciudad"))}
+            onChange={(e) => setCampo(clave, "ciudad", e.target.value)}
+          />
+        </div>
+        <div>
+          <div className={lbl}>Días</div>
+          <input
+            type="number"
+            min={0}
+            className={input}
+            value={String(dato("duracion_dias"))}
+            onChange={(e) => setCampo(clave, "duracion_dias", e.target.value)}
+          />
+        </div>
+      </div>
+
+      <CampoImagen
+        label="Foto de portada"
+        coleccion="evento"
+        idFila={id}
+        valor={String(dato("portada_url") ?? "")}
+        onChange={(url) => setCampo(clave, "portada_url", url)}
+      />
+
+      <button
+        type="button"
+        disabled={guardando === clave}
+        onClick={() => {
+          const cambios: Fila = {};
+          for (const campo of ["nombre", "resumen", "estado", "pais", "ciudad", "duracion_dias", "portada_url"]) {
+            const v = val(clave, campo, undefined);
+            if (v !== undefined) cambios[campo] = campo === "duracion_dias" ? Number(v) || null : v;
+          }
+          if (Object.keys(cambios).length === 0) return;
+          void onGuardar("evento", id, cambios, clave);
+        }}
+        className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+      >
+        {guardando === clave ? "Guardando…" : "Guardar viaje"}
+      </button>
     </div>
   );
 }
