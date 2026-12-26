@@ -11,9 +11,17 @@ import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session"
  * Sigue aceptando una URL escrita a mano: muchas fotos del sitio hoy vienen de
  * Pexels y de otros lados, y obligar a subirlas todas sería un retroceso.
  *
- * La subida necesita que la fila ya exista, porque la imagen se guarda en
- * `{empresa}/{coleccion}/{id}/`. En el formulario de alta el botón aparece
- * deshabilitado y lo dice, en vez de fallar al tocarlo.
+ * En el formulario de ALTA tambien se puede subir.
+ *
+ * Antes el boton estaba deshabilitado hasta guardar, porque el archivo se
+ * guarda en `{empresa}/{coleccion}/{id}/` y todavia no habia id. En la
+ * practica eso significaba crear el viaje, guardarlo, volver a abrirlo y
+ * recien ahi poder ponerle la foto — y nadie adivinaba que habia que hacer eso.
+ *
+ * Ahora, mientras no hay fila, se usa una carpeta temporal `nuevo-<azar>` de
+ * la misma empresa. La URL queda en el campo y se guarda con la fila, como
+ * cualquier otro dato. Si se descarta el alta queda un archivo suelto en el
+ * bucket: barato, y preferible a no poder cargar la foto.
  */
 export default function CampoImagen({
   label = "Imagen",
@@ -32,16 +40,18 @@ export default function CampoImagen({
   const [subiendo, setSubiendo] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  /* Carpeta para el alta: una sola por formulario abierto, asi las fotos de
+     ese alta quedan juntas. */
+  const idTemporal = useRef<string>(`nuevo-${Math.random().toString(36).slice(2, 10)}`);
 
   async function subir(file: File) {
-    if (!idFila) return;
     setSubiendo(true);
     setError(null);
     try {
       const fd = new FormData();
       fd.append("archivo", file);
       fd.append("coleccion", coleccion);
-      fd.append("id", idFila);
+      fd.append("id", idFila ?? idTemporal.current);
       const r = await fetchWithSupabaseSession("/api/web/imagen", { method: "POST", body: fd });
       const j = (await r.json()) as { success?: boolean; data?: { url?: string }; error?: string };
       if (!j.success || !j.data?.url) throw new Error(j.error ?? "No se pudo subir la imagen.");
@@ -103,16 +113,14 @@ export default function CampoImagen({
             />
             <button
               type="button"
-              disabled={!idFila || subiendo}
+              disabled={subiendo}
               onClick={() => input.current?.click()}
               className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-400 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {subiendo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImageUp className="h-3.5 w-3.5" />}
               {subiendo ? "Subiendo…" : "Subir imagen"}
             </button>
-            <span className="text-[11px] text-slate-400">
-              {idFila ? "JPG, PNG, WebP o AVIF · hasta 8 MB" : "Guardá primero para poder subir un archivo"}
-            </span>
+            <span className="text-[11px] text-slate-400">JPG, PNG, WebP o AVIF · hasta 8 MB</span>
           </div>
 
           {error && <div className="text-xs text-red-600">{error}</div>}
