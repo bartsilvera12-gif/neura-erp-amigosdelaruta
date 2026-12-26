@@ -7,6 +7,7 @@ import type { Producto } from "@/lib/inventario/types";
 import ExportExcelButton from "@/components/ui/ExportExcelButton";
 import ImportExcelButton from "@/components/ui/ImportExcelButton";
 import { useIsAdmin } from "@/lib/auth/use-is-admin";
+import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 
 const inputFilterClass =
   "border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-[#4FAEB2]/40 focus:border-[#4FAEB2] focus:outline-none";
@@ -48,6 +49,52 @@ export default function InventarioPage() {
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [borrandoId, setBorrandoId] = useState<string | null>(null);
 
+  /*
+   * Que productos se muestran en el sitio.
+   *
+   * La casilla estaba en Web > Tienda, una pantalla aparte cuya unica razon de
+   * existir era tildarla. Se trae aca —donde esta el producto— y tildando en la
+   * lista se siguen pudiendo publicar varios de una. El texto del sitio se
+   * escribe en la ficha del producto.
+   *
+   * Si el usuario no tiene el modulo Web, la consulta devuelve 403 y la columna
+   * no se muestra.
+   */
+  const [web, setWeb] = useState<Map<string, { id: string | null; publicado: boolean }> | null>(null);
+  const [webGuardando, setWebGuardando] = useState<string | null>(null);
+
+  async function togglePublicado(p: Producto) {
+    if (!web) return;
+    const actual = web.get(p.id);
+    const nuevo = !actual?.publicado;
+    setWebGuardando(p.id);
+    try {
+      const r = await fetchWithSupabaseSession("/api/web/contenido", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          coleccion: "producto",
+          id: actual?.id ?? null,
+          valores: { producto_id: p.id, publicado: nuevo },
+        }),
+      });
+      const j = (await r.json()) as { success?: boolean; data?: { id?: string }; error?: string };
+      if (!j?.success) {
+        setAviso({ tipo: "error", texto: j?.error ?? "No se pudo cambiar la publicación." });
+        return;
+      }
+      setWeb((m) => {
+        const copia = new Map(m ?? []);
+        copia.set(p.id, { id: j.data?.id ? String(j.data.id) : (actual?.id ?? null), publicado: nuevo });
+        return copia;
+      });
+    } catch {
+      setAviso({ tipo: "error", texto: "No se pudo cambiar la publicación." });
+    } finally {
+      setWebGuardando(null);
+    }
+  }
+
   async function handleBorrar(p: Producto) {
     if (!window.confirm(`¿Borrar el producto «${p.nombre}» (${p.sku})?`)) return;
     setBorrandoId(p.id);
@@ -83,6 +130,28 @@ export default function InventarioPage() {
       .then((j) => {
         if (cancelled || !j?.success) return;
         setUbicaciones((j.data?.ubicaciones ?? []) as UbicacionMin[]);
+      })
+      .catch(() => undefined);
+    // Estado de publicación en el sitio (solo si el usuario tiene el módulo Web).
+    fetchWithSupabaseSession("/api/web/contenido", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (cancelled || !j?.success) return;
+        const filas = (j.data?.productos ?? []) as {
+          producto_id: string;
+          web: { id?: unknown; publicado?: unknown } | null;
+        }[];
+        setWeb(
+          new Map(
+            filas.map((f) => [
+              String(f.producto_id),
+              {
+                id: f.web?.id ? String(f.web.id) : null,
+                publicado: Boolean(f.web?.publicado),
+              },
+            ])
+          )
+        );
       })
       .catch(() => undefined);
     return () => { cancelled = true; };
@@ -247,6 +316,7 @@ export default function InventarioPage() {
                 <th className="py-3 pr-4 font-medium text-center">Stock Mín.</th>
                 <th className="py-3 pr-4 font-medium">Unidad</th>
                 <th className="py-3 pr-4 font-medium">Ubicación</th>
+                {web && <th className="py-3 pr-4 font-medium text-center">Web</th>}
                 <th className="py-3 pr-6 font-medium text-right whitespace-nowrap">
                   <span title="(precio - costo) / precio × 100">Margen s/venta</span>
                 </th>
@@ -306,6 +376,18 @@ export default function InventarioPage() {
                           })()
                         : <span className="text-gray-300">—</span>}
                     </td>
+                    {web && (
+                      <td className="py-4 pr-4 text-center">
+                        <input
+                          type="checkbox"
+                          aria-label={`Mostrar ${p.nombre} en la web`}
+                          checked={Boolean(web.get(p.id)?.publicado)}
+                          disabled={webGuardando === p.id}
+                          onChange={() => void togglePublicado(p)}
+                          className="h-4 w-4 cursor-pointer accent-[#4FAEB2] disabled:opacity-40"
+                        />
+                      </td>
+                    )}
                     <td className={`py-4 pr-6 text-right tabular-nums font-semibold whitespace-nowrap ${margenColor(margen)}`}>
                       {margen.toFixed(2)}%
                     </td>

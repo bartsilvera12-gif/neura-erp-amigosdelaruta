@@ -19,9 +19,17 @@ import PedidosWeb from "@/components/web/PedidosWeb";
 
 export type SeccionWeb = "pedidos" | "tienda" | "motos" | "faq" | "configuracion";
 
+/*
+ * "Tienda" sale de las pestañas: era una lista de los productos de Inventario
+ * con una casilla "publicado" y el texto del sitio. Ahora eso se edita en la
+ * ficha del producto (Inventario), y la casilla también está en la lista de
+ * Inventario para publicar varios de una.
+ *
+ * La sección sigue existiendo en el código y se puede volver a mostrar
+ * agregando acá su entrada: { id: "tienda", label: "Tienda", href: "/web/tienda" }.
+ */
 const SECCIONES: { id: SeccionWeb; label: string; href: string }[] = [
-  { id: "pedidos", label: "Pedidos y pagos", href: "/web/pedidos" },
-  { id: "tienda", label: "Tienda", href: "/web" },
+  { id: "pedidos", label: "Pedidos y pagos", href: "/web" },
   { id: "motos", label: "Motos", href: "/web/motos" },
   { id: "faq", label: "FAQ", href: "/web/faq" },
   { id: "configuracion", label: "Configuración", href: "/web/configuracion" },

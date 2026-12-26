@@ -274,11 +274,11 @@ export const MENU_STRUCTURE_COMPLETO: MenuItem[] = [
     label: "Eventos",
     href: "/eventos",
     icon: Route,
-    children: [
-      { label: "Viajes", href: "/eventos" },
-      { label: "Salidas", href: "/eventos/salidas" },
-      { label: "Reservas", href: "/eventos/reservas" },
-    ],
+    /*
+     * Sin hijos a propósito: Viajes, Salidas, Paquetes y Reservas eran cuatro
+     * pantallas para una sola cosa. Ahora es una lista de fechas y cada fecha
+     * se abre con todo lo suyo adentro.
+     */
   },
   {
     // Contenido del sitio publico (amigos-de-la-ruta-web). Lo que acá se edita
@@ -289,7 +289,7 @@ export const MENU_STRUCTURE_COMPLETO: MenuItem[] = [
     href: "/web",
     icon: Globe,
     children: [
-      { label: "Tienda", href: "/web" },
+      { label: "Pedidos y pagos", href: "/web" },
       { label: "Motos", href: "/web/motos" },
       { label: "FAQ", href: "/web/faq" },
       { label: "Configuración", href: "/web/configuracion" },
@@ -353,7 +353,11 @@ export const INSTANCIA_MENU_KEYS_PERMITIDAS: readonly string[] = [
   "gastos",
   "notas_credito",
   "reportes",
-  "proyectos",
+  /*
+   * "proyectos" era la key de Operación. Sale del menú: preparar una salida y
+   * ver lo que cuesta son dos solapas de la salida, en Eventos. El módulo sigue
+   * habilitado en la base y /dashboard/operacion redirige a /eventos.
+   */
   "agenda",
   "eventos",
   "web",

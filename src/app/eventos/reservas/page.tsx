@@ -1,8 +1,8 @@
-import EventosClient from "../EventosClient";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
-/** Módulo Eventos — reservas recibidas. */
+/** Ruta vieja: todo vive ahora en la única pantalla de Eventos. */
 export default function Page() {
-  return <EventosClient seccion="reservas" />;
+  redirect("/eventos");
 }

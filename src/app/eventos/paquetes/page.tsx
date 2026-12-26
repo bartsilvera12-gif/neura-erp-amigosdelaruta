@@ -1,8 +1,8 @@
-import EventosClient from "../EventosClient";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
-/** Módulo Eventos — paquetes: qué se reserva de cada viaje y a qué precio. */
+/** Ruta vieja: todo vive ahora en la única pantalla de Eventos. */
 export default function Page() {
-  return <EventosClient seccion="paquetes" />;
+  redirect("/eventos");
 }

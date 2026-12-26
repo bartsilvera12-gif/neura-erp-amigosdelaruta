@@ -8,6 +8,7 @@ import { getProducto, productoExiste, updateProducto } from "@/lib/inventario/st
 import type { MetodoValuacion } from "@/lib/inventario/types";
 import ProductImageUploader from "@/components/inventario/ProductImageUploader";
 import SelectFromList from "@/components/inventario/SelectFromList";
+import FichaWebProducto from "@/components/web/FichaWebProducto";
 import { opcionesUnidad } from "@/lib/inventario/unidades";
 
 interface CatRow { id: string; nombre: string }
@@ -621,6 +622,13 @@ export default function EditarProductoPage() {
             </button>
           </div>
         </form>
+
+        {/*
+          Ficha de tienda del producto. Antes habia que ir a Web > Tienda para
+          decir si este producto se vende en el sitio; ahora se edita donde vive
+          el producto. Si el usuario no tiene el modulo Web, no se muestra.
+        */}
+        {id && !cargando ? <FichaWebProducto productoId={id} /> : null}
       </div>
     </div>
   );

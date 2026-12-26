@@ -271,6 +271,21 @@ function GastoFormModal({
     timbrado: null, fecha_comprobante: null, fecha_contable: null, tipo_pago: "contado",
     plazo_dias: null, fecha_vencimiento: null, moneda: "PYG", cuenta_contrapartida_id: null, items: [emptyItem()],
   });
+  /*
+   * Con o sin comprobante fiscal.
+   *
+   * Un gasto no siempre tiene proveedor ni factura: una propina, un peaje, un
+   * viatico, una changa. Antes el formulario pedia SI o SI proveedor, tipo de
+   * comprobante, numero y timbrado, asi que esos gastos no se podian cargar.
+   *
+   * Sin comprobante: el proveedor es opcional (salvo a credito, donde hay que
+   * saber a quien se le debe), no se pide numeracion ni timbrado y las lineas
+   * van exentas — sin factura no hay IVA que descontar.
+   *
+   * No se guarda como campo: se deduce de si el gasto tiene tipo de
+   * comprobante, que es lo que ya distingue a los dos en la base.
+   */
+  const [conComprobante, setConComprobante] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadingDetalle, setLoadingDetalle] = useState(mode !== "nuevo");
@@ -296,6 +311,7 @@ function GastoFormModal({
     getGastoDetalle(gastoId).then((r) => {
       if (!r.ok) { setError(r.error); setLoadingDetalle(false); return; }
       const h = r.data.header;
+      setConComprobante(!!h.tipo_comprobante);
       setForm({
         proveedor_id: h.proveedor_id ?? null,
         descripcion: h.descripcion ?? null,
@@ -359,25 +375,37 @@ function GastoFormModal({
   // Requisitos mínimos para habilitar "Confirmar" (mismos que valida el backend).
   const canSubmit = useMemo(() => {
     const has = (v: string | null) => !!v && String(v).trim() !== "";
-    if (!has(form.proveedor_id)) return false;
-    if (!has(form.tipo_comprobante)) return false;
+    /* Sin comprobante el proveedor es opcional, salvo a credito. */
+    if (!has(form.proveedor_id) && (conComprobante || form.tipo_pago === "credito")) return false;
+    if (conComprobante && !has(form.tipo_comprobante)) return false;
     if (!has(form.numero_comprobante)) return false;
     if (!has(form.fecha_comprobante)) return false;
-    if (!has(form.fecha_contable)) return false;
+    /* Sin comprobante no se pide fecha contable: es la misma del gasto. */
+    if (conComprobante && !has(form.fecha_contable)) return false;
     if (!has(form.tipo_pago)) return false;
-    if (requiereTimbrado(form.tipo_comprobante) && !has(form.timbrado)) return false;
+    if (conComprobante && requiereTimbrado(form.tipo_comprobante) && !has(form.timbrado)) return false;
     if (conContabilidad && form.tipo_pago === "contado" && !has(form.cuenta_contrapartida_id)) return false;
     if (form.items.length === 0) return false;
     return form.items.every(
       (it) => it.descripcion.trim() && (!conContabilidad || it.cuenta_contable_id) && Number(it.subtotal) > 0
     );
-  }, [form, conContabilidad]);
+  }, [form, conContabilidad, conComprobante]);
 
   async function confirmar() {
     if (busy) return; // evita doble clic
     setBusy(true); setError(null);
     try {
-      const r = mode === "nuevo" ? await confirmarNuevo(form, idemKey) : await confirmarExistente(gastoId!, form);
+      /* Sin comprobante: ni tipo, ni timbrado, ni IVA (no hay credito fiscal). */
+      const payload: GastoHeaderForm = conComprobante
+        ? form
+        : {
+            ...form,
+            tipo_comprobante: null,
+            timbrado: null,
+            fecha_contable: form.fecha_contable ?? form.fecha_comprobante,
+            items: form.items.map((it) => ({ ...it, iva_tipo: "exenta" as IvaTipo })),
+          };
+      const r = mode === "nuevo" ? await confirmarNuevo(payload, idemKey) : await confirmarExistente(gastoId!, payload);
       if (!r.ok) { setError(r.error); return; }
       setDoneNumero((r.data.gasto?.numero as string) ?? "");
     } finally { setBusy(false); }
@@ -413,22 +441,60 @@ function GastoFormModal({
                     nota interna del plan de desarrollo del sistema base, no
                     algo que quien carga un gasto necesite leer cada vez.
                   */}
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex rounded-xl bg-slate-100 p-1" role="radiogroup" aria-label="Comprobante">
+                      {([[true, "Con comprobante"], [false, "Sin comprobante"]] as const).map(([v, l]) => (
+                        <button
+                          key={l}
+                          type="button"
+                          role="radio"
+                          aria-checked={conComprobante === v}
+                          onClick={() => {
+                            setConComprobante(v);
+                            /* Sin factura no hay IVA que descontar: las lineas
+                               pasan a exentas para que el total que se ve sea
+                               el que se guarda. */
+                            if (!v) setForm((f) => ({ ...f, items: f.items.map((it) => ({ ...it, iva_tipo: "exenta" })) }));
+                          }}
+                          className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
+                            conComprobante === v ? "bg-white text-[#3F8E91] shadow-sm" : "text-slate-500"
+                          }`}
+                        >
+                          {l}
+                        </button>
+                      ))}
+                    </div>
+                    {!conComprobante && (
+                      <p className="text-xs text-slate-500">Propina, peaje, viático, changa… No descuenta IVA.</p>
+                    )}
+                  </div>
+
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <Field label="Proveedor *">
+                    <Field label={conComprobante || form.tipo_pago === "credito" ? "Proveedor *" : "Proveedor (opcional)"}>
                       <select className={INPUT} value={form.proveedor_id ?? ""} onChange={(e) => setField("proveedor_id", e.target.value || null)}>
                         <option value="">(Elegir proveedor)</option>
                         {proveedores.map((p) => <option key={p.id} value={String(p.id)}>{p.nombre}{p.ruc ? ` — ${p.ruc}` : ""}</option>)}
                       </select>
                     </Field>
-                    <Field label="Tipo de comprobante *">
-                      <select className={INPUT} value={form.tipo_comprobante ?? ""} onChange={(e) => setField("tipo_comprobante", e.target.value || null)}>
-                        {TIPO_COMPROBANTES.map((t) => <option key={t} value={t}>{t}</option>)}
-                      </select>
-                    </Field>
-                    <Field label="Número de comprobante *"><input className={INPUT} inputMode="numeric" value={form.numero_comprobante ?? ""} onChange={(e) => setField("numero_comprobante", formatComprobante(e.target.value) || null)} placeholder="001-001-0000001" /></Field>
-                    <Field label={`Timbrado${requiereTimbrado(form.tipo_comprobante) ? " *" : ""}`}><input className={INPUT} value={form.timbrado ?? ""} onChange={(e) => setField("timbrado", e.target.value || null)} /></Field>
-                    <Field label="Fecha de comprobante *"><FechaSelect className={INPUT} value={form.fecha_comprobante ?? ""} onChange={(e) => setField("fecha_comprobante", e.target.value || null)} /></Field>
-                    <Field label="Fecha contable *"><FechaSelect className={INPUT} value={form.fecha_contable ?? ""} onChange={(e) => setField("fecha_contable", e.target.value || null)} /></Field>
+                    {conComprobante ? (
+                      <>
+                        <Field label="Tipo de comprobante *">
+                          <select className={INPUT} value={form.tipo_comprobante ?? ""} onChange={(e) => setField("tipo_comprobante", e.target.value || null)}>
+                            {TIPO_COMPROBANTES.map((t) => <option key={t} value={t}>{t}</option>)}
+                          </select>
+                        </Field>
+                        <Field label="Número de comprobante *"><input className={INPUT} inputMode="numeric" value={form.numero_comprobante ?? ""} onChange={(e) => setField("numero_comprobante", formatComprobante(e.target.value) || null)} placeholder="001-001-0000001" /></Field>
+                        <Field label={`Timbrado${requiereTimbrado(form.tipo_comprobante) ? " *" : ""}`}><input className={INPUT} value={form.timbrado ?? ""} onChange={(e) => setField("timbrado", e.target.value || null)} /></Field>
+                      </>
+                    ) : (
+                      <Field label="Referencia (opcional)">
+                        <input className={INPUT} maxLength={40} placeholder="Ticket, recibo interno…" value={form.numero_comprobante ?? ""} onChange={(e) => setField("numero_comprobante", e.target.value || null)} />
+                      </Field>
+                    )}
+                    <Field label={conComprobante ? "Fecha de comprobante *" : "Fecha *"}><FechaSelect className={INPUT} value={form.fecha_comprobante ?? ""} onChange={(e) => setField("fecha_comprobante", e.target.value || null)} /></Field>
+                    {conComprobante && (
+                      <Field label="Fecha contable *"><FechaSelect className={INPUT} value={form.fecha_contable ?? ""} onChange={(e) => setField("fecha_contable", e.target.value || null)} /></Field>
+                    )}
                     <Field label="Condición *">
                       <select className={INPUT} value={form.tipo_pago ?? "contado"} onChange={(e) => setField("tipo_pago", e.target.value as "contado" | "credito")}>
                         <option value="contado">Contado</option>
@@ -480,14 +546,16 @@ function GastoFormModal({
                                   <MontoInput value={it.subtotal} onChange={(n) => setItem(i, { subtotal: n })} decimals={false} placeholder="0" className={`${INPUT} pl-6 text-right tabular-nums`} />
                                 </div>
                               </div>
-                              <div>
-                                <label className={LBL}>Tipo de IVA</label>
-                                <select className={INPUT} value={it.iva_tipo} onChange={(e) => setItem(i, { iva_tipo: e.target.value as IvaTipo })}>
-                                  <option value="exenta">Exenta</option>
-                                  <option value="5">5%</option>
-                                  <option value="10">10%</option>
-                                </select>
-                              </div>
+                              {conComprobante && (
+                                <div>
+                                  <label className={LBL}>Tipo de IVA</label>
+                                  <select className={INPUT} value={it.iva_tipo} onChange={(e) => setItem(i, { iva_tipo: e.target.value as IvaTipo })}>
+                                    <option value="exenta">Exenta</option>
+                                    <option value="5">5%</option>
+                                    <option value="10">10%</option>
+                                  </select>
+                                </div>
+                              )}
                               <div className="flex flex-col justify-end text-right text-xs text-slate-500">
                                 <span>{ivaLbl}: <b className="text-slate-700">{fmt(ivaLinea)}</b></span>
                                 <span>Total de la línea: <b className="text-slate-800">{fmt(s)}</b></span>
