@@ -378,7 +378,9 @@ function GastoFormModal({
     /* Sin comprobante el proveedor es opcional, salvo a credito. */
     if (!has(form.proveedor_id) && (conComprobante || form.tipo_pago === "credito")) return false;
     if (conComprobante && !has(form.tipo_comprobante)) return false;
-    if (!has(form.numero_comprobante)) return false;
+    /* La referencia de un gasto sin comprobante es opcional: pedirla dejaba
+       el boton "Confirmar" apagado y no habia como guardar. */
+    if (conComprobante && !has(form.numero_comprobante)) return false;
     if (!has(form.fecha_comprobante)) return false;
     /* Sin comprobante no se pide fecha contable: es la misma del gasto. */
     if (conComprobante && !has(form.fecha_contable)) return false;

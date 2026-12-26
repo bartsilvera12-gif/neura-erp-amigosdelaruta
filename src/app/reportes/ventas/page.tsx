@@ -1,11 +1,8 @@
-import { ReportePlaceholder } from "@/components/reportes/ReportePlaceholder";
+import ReporteVentasClient from "./ReporteVentasClient";
 
+export const dynamic = "force-dynamic";
+
+/** Reportes · Comercial — Ventas. Antes era un placeholder «en preparación». */
 export default function ReporteVentasPage() {
-  return (
-    <ReportePlaceholder
-      eyebrow="Reportes · Comercial"
-      title="Ventas"
-      subtitle="Ventas por período, cliente, producto, método de pago, tipo de precio y evolución mensual."
-    />
-  );
+  return <ReporteVentasClient />;
 }
