@@ -47,6 +47,8 @@ export function parseProductosRows(rows: Record<string, string>[]): ProductoPars
     if (codigo_barras_raw && /^INT-/i.test(codigo_barras_raw)) {
       errors.push('Prefijo "INT-" reservado para códigos generados por el sistema.');
     }
+    /* La columna ya no va en la plantilla, pero se sigue leyendo por si el
+       archivo viene de una exportacion vieja. Sin ella, CPP. */
     const mv = normalizeUpperText(pick(r, "METODO_VALUACION", "METODOVALUACION"));
     const metodo_valuacion = (METODOS.has(mv) ? mv : "CPP") as "CPP" | "FIFO" | "LIFO";
     return {
@@ -213,7 +215,7 @@ export function buildPreview(parsed: ProductoParsed[], maps: ResolverMaps): Prev
       unidades_salida: totalSalida,
     },
     rows,
-    headers: ["NOMBRE","SKU","CODIGO_BARRAS","CATEGORIA","PROVEEDOR_PRINCIPAL","UBICACION_PRINCIPAL","UNIDAD_MEDIDA","COSTO_PROMEDIO","PRECIO_VENTA","STOCK_ACTUAL","STOCK_MINIMO","METODO_VALUACION","ACTIVO"],
+    headers: ["NOMBRE","SKU","CODIGO_BARRAS","CATEGORIA","PROVEEDOR_PRINCIPAL","UBICACION_PRINCIPAL","UNIDAD_MEDIDA","COSTO_PROMEDIO","PRECIO_VENTA","STOCK_ACTUAL","STOCK_MINIMO","ACTIVO"],
   };
 }
 
@@ -432,7 +434,6 @@ export const PRODUCTOS_TEMPLATE_ROW = {
   PRECIO_VENTA: 15000,
   STOCK_ACTUAL: 10,
   STOCK_MINIMO: 2,
-  METODO_VALUACION: "CPP",
   ACTIVO: "SI",
 };
 // Util para detectar uso por linter

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { deleteProducto, getProductos } from "@/lib/inventario/storage";
-import type { Producto, MetodoValuacion } from "@/lib/inventario/types";
+import type { Producto } from "@/lib/inventario/types";
 import ExportExcelButton from "@/components/ui/ExportExcelButton";
 import ImportExcelButton from "@/components/ui/ImportExcelButton";
 import { useIsAdmin } from "@/lib/auth/use-is-admin";
@@ -11,11 +11,17 @@ import { useIsAdmin } from "@/lib/auth/use-is-admin";
 const inputFilterClass =
   "border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-[#4FAEB2]/40 focus:border-[#4FAEB2] focus:outline-none";
 
-const metodoBadge: Record<MetodoValuacion, string> = {
-  CPP: "bg-blue-100 text-blue-700",
-  FIFO: "bg-green-100 text-green-700",
-  LIFO: "bg-purple-100 text-purple-700",
-};
+/*
+ * Columna "Valuacion" — OCULTA (ver el comentario en el alta de producto).
+ * Todos los productos estaban en CPP, asi que era una columna con el mismo
+ * texto repetido en todas las filas.
+ *
+ * const metodoBadge: Record<MetodoValuacion, string> = {
+ *   CPP: "bg-blue-100 text-blue-700",
+ *   FIFO: "bg-green-100 text-green-700",
+ *   LIFO: "bg-purple-100 text-purple-700",
+ * };
+ */
 
 function formatGs(valor: number) {
   return `Gs. ${valor.toLocaleString("es-PY")}`;
@@ -100,7 +106,7 @@ export default function InventarioPage() {
       String(p.stock_actual),
       String(p.stock_minimo),
       p.unidad_medida,
-      p.metodo_valuacion,
+      /* p.metodo_valuacion — la columna ya no se muestra. */
       u?.nombre ?? "",
       u?.tipo ?? "",
     ]
@@ -241,7 +247,6 @@ export default function InventarioPage() {
                 <th className="py-3 pr-4 font-medium text-center">Stock Mín.</th>
                 <th className="py-3 pr-4 font-medium">Unidad</th>
                 <th className="py-3 pr-4 font-medium">Ubicación</th>
-                <th className="py-3 pr-4 font-medium">Valuación</th>
                 <th className="py-3 pr-6 font-medium text-right whitespace-nowrap">
                   <span title="(precio - costo) / precio × 100">Margen s/venta</span>
                 </th>
@@ -300,11 +305,6 @@ export default function InventarioPage() {
                             );
                           })()
                         : <span className="text-gray-300">—</span>}
-                    </td>
-                    <td className="py-4 pr-4">
-                      <span className={`px-2 py-1 rounded-full text-xs font-semibold ${metodoBadge[p.metodo_valuacion]}`}>
-                        {p.metodo_valuacion}
-                      </span>
                     </td>
                     <td className={`py-4 pr-6 text-right tabular-nums font-semibold whitespace-nowrap ${margenColor(margen)}`}>
                       {margen.toFixed(2)}%

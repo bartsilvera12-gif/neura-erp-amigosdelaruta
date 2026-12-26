@@ -716,7 +716,20 @@ export default function NuevoProductoPage() {
             )}
           </div>
 
-          {/* Método de valuación */}
+          {/*
+            Metodo de valuacion — OCULTO.
+
+            Son tres formas de calcular el costo de lo que sale del deposito
+            (promedio ponderado, primero que entra primero que sale, ultimo que
+            entra primero que sale). Es una decision contable que se toma una
+            vez para toda la empresa, no producto por producto, y aca nadie la
+            usaba: todos los productos quedaban en CPP.
+
+            El campo sigue existiendo y se sigue guardando como "CPP", que es lo
+            que ya tenian todos; solo se saca de la pantalla. Si alguna vez hace
+            falta elegirlo, se descomenta.
+          */}
+          {/*
           <div>
             <label className={labelClass}>Método de valuación</label>
             <select
@@ -730,6 +743,7 @@ export default function NuevoProductoPage() {
               <option value="LIFO">LIFO — Último en entrar, primero en salir</option>
             </select>
           </div>
+          */}
 
           {/* Acciones */}
           <div className="flex gap-4 pt-2">

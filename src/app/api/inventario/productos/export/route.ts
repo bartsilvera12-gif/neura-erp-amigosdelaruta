@@ -71,7 +71,10 @@ export async function GET(request: NextRequest) {
       { header: "PRECIO_VENTA", value: (r) => Number(r.precio_venta), width: 14 },
       { header: "STOCK_ACTUAL", value: (r) => Number(r.stock_actual), width: 12 },
       { header: "STOCK_MINIMO", value: (r) => Number(r.stock_minimo), width: 12 },
-      { header: "METODO_VALUACION", value: (r) => r.metodo_valuacion, width: 8 },
+      /* METODO_VALUACION sale del Excel: se dejo de pedir en el alta de
+         producto y todas las filas decian lo mismo (CPP). El dato sigue en la
+         base; si vuelve a hacer falta, se descomenta.
+         { header: "METODO_VALUACION", value: (r) => r.metodo_valuacion, width: 8 }, */
       { header: "ACTIVO", value: (r) => (r.activo ? "SI" : "NO"), width: 8 },
     ], { sheetName: "Productos" });
 
