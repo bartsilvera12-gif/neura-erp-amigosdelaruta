@@ -149,6 +149,17 @@ export default function NuevaCompraModal({ onClose, onSaved }: { onClose: () => 
           precio_venta: p ? String(p.precio_venta) : form.precio_venta });
   }
 
+  /*
+   * Contabilidad: solo si la empresa tiene plan de cuentas cargado.
+   *
+   * Sin plan, los tres buscadores de cuenta (la de la compra, la de pago y la
+   * de proveedores) mostraban "Sin resultados" y, al ser obligatorios, no se
+   * podia cargar ninguna compra; tampoco hay pantalla para crear las cuentas.
+   * En ese caso se esconden y la compra se guarda igual: comprobante, stock y
+   * costo, sin partida doble (el servidor tampoco arma el asiento).
+   */
+  const conContabilidad = cuentas.length > 0;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrorSubmit(null);
@@ -158,9 +169,11 @@ export default function NuevaCompraModal({ onClose, onSaved }: { onClose: () => 
     if (costoUnitarioPYG <= 0) return setErrorSubmit("El costo unitario debe ser mayor a 0.");
     if (precioVentaNum <= 0) return setErrorSubmit("El precio de venta debe ser mayor a 0.");
     if (!form.nro_timbrado?.trim()) return setErrorSubmit("Ingresá el N° de timbrado.");
-    if (!form.cuenta_contable_id) return setErrorSubmit("Seleccioná la cuenta contable de la compra.");
-    if (form.tipo_pago === "contado" && !form.cuenta_contrapartida_id) return setErrorSubmit("Seleccioná la cuenta de pago (contado).");
-    if (form.tipo_pago === "credito" && !form.cuenta_proveedores_id) return setErrorSubmit("Seleccioná la cuenta a pagar (Proveedores).");
+    if (conContabilidad) {
+      if (!form.cuenta_contable_id) return setErrorSubmit("Seleccioná la cuenta contable de la compra.");
+      if (form.tipo_pago === "contado" && !form.cuenta_contrapartida_id) return setErrorSubmit("Seleccioná la cuenta de pago (contado).");
+      if (form.tipo_pago === "credito" && !form.cuenta_proveedores_id) return setErrorSubmit("Seleccioná la cuenta a pagar (Proveedores).");
+    }
 
     const todosProductos = await getProductos();
     const proveedor = proveedores.find((p) => String(p.id) === form.proveedor_id);
@@ -352,12 +365,14 @@ export default function NuevaCompraModal({ onClose, onSaved }: { onClose: () => 
               </InlineBox>
             )}
 
-            <div>
-              <label className={LABEL}>Cuenta contable <span className="text-red-500">*</span></label>
-              <CuentaCombobox cuentas={cuentas} value={form.cuenta_contable_id || null}
-                onChange={(id) => set({ cuenta_contable_id: id ?? "" })} placeholder="Buscar por código o denominación…" />
-              <p className="mt-1 text-[11px] text-slate-400">Solo cuentas activas e imputables (asentables).</p>
-            </div>
+            {conContabilidad && (
+              <div>
+                <label className={LABEL}>Cuenta contable <span className="text-red-500">*</span></label>
+                <CuentaCombobox cuentas={cuentas} value={form.cuenta_contable_id || null}
+                  onChange={(id) => set({ cuenta_contable_id: id ?? "" })} placeholder="Buscar por código o denominación…" />
+                <p className="mt-1 text-[11px] text-slate-400">Solo cuentas activas e imputables (asentables).</p>
+              </div>
+            )}
           </section>
 
           {/* Producto */}
@@ -476,10 +491,12 @@ export default function NuevaCompraModal({ onClose, onSaved }: { onClose: () => 
                   options={[{ value: "contado", label: "Contado" }, { value: "credito", label: "Crédito" }]}
                   onChange={(v) => set({ tipo_pago: v })} /></div>
               {form.tipo_pago === "contado" ? (
-                <div><label className={LABEL}>Cuenta de pago <span className="text-red-500">*</span></label>
-                  <CuentaCombobox cuentas={cuentas} value={form.cuenta_contrapartida_id || null}
-                    onChange={(id) => set({ cuenta_contrapartida_id: id ?? "" })} placeholder="Caja, Banco…" />
-                </div>
+                conContabilidad ? (
+                  <div><label className={LABEL}>Cuenta de pago <span className="text-red-500">*</span></label>
+                    <CuentaCombobox cuentas={cuentas} value={form.cuenta_contrapartida_id || null}
+                      onChange={(id) => set({ cuenta_contrapartida_id: id ?? "" })} placeholder="Caja, Banco…" />
+                  </div>
+                ) : null
               ) : (
                 <div className="grid grid-cols-2 gap-3">
                   <div><label className={LABEL}>Plazo (días)</label>
@@ -491,7 +508,7 @@ export default function NuevaCompraModal({ onClose, onSaved }: { onClose: () => 
                 </div>
               )}
             </div>
-            {form.tipo_pago === "credito" && (
+            {conContabilidad && form.tipo_pago === "credito" && (
               <div>
                 <label className={LABEL}>Cuenta de pago (Proveedores / a pagar) <span className="text-red-500">*</span></label>
                 <CuentaCombobox cuentas={cuentas} value={form.cuenta_proveedores_id || null}

@@ -299,7 +299,8 @@ function validateItemsForConfirm(items: GastoItemInput[]): void {
   }
   for (const it of items) {
     if (!it.descripcion || !String(it.descripcion).trim()) throw new GastoError("Cada línea requiere una descripción.");
-    if (!it.cuenta_contable_id) throw new GastoError("Cada línea requiere una cuenta contable.");
+    /* La cuenta contable solo hace falta si la empresa tiene contabilidad
+       configurada; se valida junto con el asiento. */
     if (!(["exenta", "5", "10"] as string[]).includes(String(it.iva_tipo))) throw new GastoError("Tipo de IVA inválido en una línea (exenta, 5 o 10).");
     if (!(Number(it.subtotal) > 0)) throw new GastoError("El monto de cada línea debe ser mayor que cero.");
   }
@@ -416,8 +417,19 @@ export async function confirmarDirecto(schemaRaw: string, empresaId: string, opt
 
     await insertItems(client, tI, empresaId, gastoId, computed);
 
-    // Asiento contable balanceado, dentro de la MISMA transacción (rollback total si falla).
+    /*
+     * Asiento contable balanceado, dentro de la MISMA transacción (rollback
+     * total si falla) — solo si la empresa tiene contabilidad configurada.
+     *
+     * Sin fila en configuracion_contable no hay plan de cuentas con que armar
+     * la partida doble: el gasto se registra igual (documento fiscal, Libro de
+     * Compras) y su estado_contable queda pendiente. Es el modo "basico".
+     */
     const config = await getConfigContable(schema, empresaId);
+    if (config) {
+    if (computed.some((it) => !it.cuenta_contable_id)) {
+      throw new GastoError("Cada línea requiere una cuenta contable.");
+    }
     const esContado = h.tipo_pago !== "credito";
     const lineasFiscales = computed.map((it) => ({
       cuenta_contable_id: it.cuenta_contable_id as string,
@@ -441,6 +453,7 @@ export async function confirmarDirecto(schemaRaw: string, empresaId: string, opt
       `UPDATE ${tG} SET estado_contable='contabilizado', asiento_contable_id = $3::uuid WHERE id = $1::uuid AND empresa_id = $2::uuid`,
       [gastoId, empresaId, asiento.id]
     );
+    }
 
     await client.query("COMMIT");
     return (await getGasto(schema, empresaId, gastoId))!.header;

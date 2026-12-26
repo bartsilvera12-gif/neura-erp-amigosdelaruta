@@ -39,9 +39,8 @@ async function postMultilinea(
     if (!["exenta", "5", "10"].includes(iva)) {
       return NextResponse.json(errorResponse(`Línea ${i + 1}: tipo de IVA inválido.`), { status: 400 });
     }
-    if (!UUID_RE.test(s(o.cuenta_contable_id))) {
-      return NextResponse.json(errorResponse(`Línea ${i + 1}: seleccioná la cuenta contable.`), { status: 400 });
-    }
+    /* La cuenta contable es opcional: solo se exige si la empresa tiene
+       contabilidad configurada, y eso lo decide insertCompraMultilinea. */
     if (!(Number(o.cantidad) > 0)) {
       return NextResponse.json(errorResponse(`Línea ${i + 1}: la cantidad debe ser mayor a 0.`), { status: 400 });
     }
@@ -55,7 +54,7 @@ async function postMultilinea(
       cantidad: Number(o.cantidad),
       costo_unitario: Number(o.costo_unitario),
       iva_tipo: iva as IvaTipo,
-      cuenta_contable_id: s(o.cuenta_contable_id),
+      cuenta_contable_id: UUID_RE.test(s(o.cuenta_contable_id)) ? s(o.cuenta_contable_id) : null,
       recepcion_item_id: UUID_RE.test(s(o.recepcion_item_id)) ? s(o.recepcion_item_id) : null,
       precio_venta: o.precio_venta != null ? Number(o.precio_venta) : null,
       margen_venta: o.margen_venta != null ? Number(o.margen_venta) : null,

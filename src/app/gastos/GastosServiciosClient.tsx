@@ -345,6 +345,17 @@ function GastoFormModal({
   function addItem() { setForm((f) => ({ ...f, items: [...f.items, emptyItem()] })); }
   function removeItem(i: number) { setForm((f) => ({ ...f, items: f.items.length > 1 ? f.items.filter((_, idx) => idx !== i) : f.items })); }
 
+  /*
+   * Contabilidad: solo si la empresa tiene plan de cuentas cargado.
+   *
+   * Sin plan, los buscadores de cuenta mostraban "Sin resultados" y, como eran
+   * obligatorios, no se podia guardar ningun gasto — y tampoco habia desde
+   * donde cargar las cuentas. En ese caso se esconden y el gasto se guarda
+   * igual: documento fiscal y Libro de Compras, sin partida doble (el servidor
+   * tampoco arma el asiento). Si alguna vez se carga el plan, vuelven solos.
+   */
+  const conContabilidad = cuentas.length > 0;
+
   // Requisitos mínimos para habilitar "Confirmar" (mismos que valida el backend).
   const canSubmit = useMemo(() => {
     const has = (v: string | null) => !!v && String(v).trim() !== "";
@@ -355,10 +366,12 @@ function GastoFormModal({
     if (!has(form.fecha_contable)) return false;
     if (!has(form.tipo_pago)) return false;
     if (requiereTimbrado(form.tipo_comprobante) && !has(form.timbrado)) return false;
-    if (form.tipo_pago === "contado" && !has(form.cuenta_contrapartida_id)) return false;
+    if (conContabilidad && form.tipo_pago === "contado" && !has(form.cuenta_contrapartida_id)) return false;
     if (form.items.length === 0) return false;
-    return form.items.every((it) => it.descripcion.trim() && it.cuenta_contable_id && Number(it.subtotal) > 0);
-  }, [form]);
+    return form.items.every(
+      (it) => it.descripcion.trim() && (!conContabilidad || it.cuenta_contable_id) && Number(it.subtotal) > 0
+    );
+  }, [form, conContabilidad]);
 
   async function confirmar() {
     if (busy) return; // evita doble clic
@@ -395,10 +408,11 @@ function GastoFormModal({
                 <p className="text-sm text-slate-400">Cargando…</p>
               ) : (
                 <>
-                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800">
-                    El control financiero de deuda (Cuentas por Pagar y pagos a proveedores) se habilitará en la Fase 3. Aquí solo se registra el documento fiscal.
-                  </div>
-
+                  {/*
+                    Cartel de la "Fase 3" (Cuentas por Pagar) — SACADO. Era una
+                    nota interna del plan de desarrollo del sistema base, no
+                    algo que quien carga un gasto necesite leer cada vez.
+                  */}
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Field label="Proveedor *">
                       <select className={INPUT} value={form.proveedor_id ?? ""} onChange={(e) => setField("proveedor_id", e.target.value || null)}>
@@ -421,7 +435,7 @@ function GastoFormModal({
                         <option value="credito">Crédito</option>
                       </select>
                     </Field>
-                    {form.tipo_pago === "contado" && (
+                    {conContabilidad && form.tipo_pago === "contado" && (
                       <Field label="Cuenta de pago *">
                         <CuentaCombobox cuentas={cuentas} value={form.cuenta_contrapartida_id} onChange={(id) => setField("cuenta_contrapartida_id", id)} />
                       </Field>
@@ -447,10 +461,12 @@ function GastoFormModal({
                         return (
                           <div key={i} className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                              <div>
-                                <label className={LBL}>Cuenta contable *</label>
-                                <CuentaCombobox cuentas={cuentas} value={it.cuenta_contable_id} onChange={(id) => setItemCuenta(i, id)} />
-                              </div>
+                              {conContabilidad && (
+                                <div>
+                                  <label className={LBL}>Cuenta contable *</label>
+                                  <CuentaCombobox cuentas={cuentas} value={it.cuenta_contable_id} onChange={(id) => setItemCuenta(i, id)} />
+                                </div>
+                              )}
                               <div>
                                 <label className={LBL}>Descripción *</label>
                                 <input className={INPUT} placeholder="Detalle de la línea" value={it.descripcion} onChange={(e) => setItem(i, { descripcion: e.target.value })} />

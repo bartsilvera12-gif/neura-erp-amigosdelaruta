@@ -204,7 +204,7 @@ export interface CompraItemInput {
   cantidad: number;
   costo_unitario: number;
   iva_tipo: IvaTipo;
-  cuenta_contable_id: string;
+  cuenta_contable_id: string | null;
   /** Si viene de una recepción: la línea NO impacta inventario (ya entró con la recepción). */
   recepcion_item_id: string | null;
   /** Solo para compra directa: actualiza el precio de venta del producto. */
@@ -287,7 +287,16 @@ export async function insertCompraMultilinea(
     if (!(Number(it.cantidad) > 0)) throw new ContabilidadError(`Línea ${i + 1}: la cantidad debe ser mayor a 0.`);
     if (!(Number(it.costo_unitario) > 0)) throw new ContabilidadError(`Línea ${i + 1}: el costo unitario debe ser mayor a 0.`);
     if (!["exenta", "5", "10"].includes(it.iva_tipo)) throw new ContabilidadError(`Línea ${i + 1}: tipo de IVA inválido.`);
-    if (!it.cuenta_contable_id) throw new ContabilidadError(`Línea ${i + 1}: falta la cuenta contable.`);
+    /*
+     * La cuenta contable dejo de ser obligatoria.
+     *
+     * Solo sirve para armar el asiento, y el asiento solo se arma si la
+     * empresa tiene contabilidad configurada (fila en configuracion_contable).
+     * En una empresa sin plan de cuentas pedirla bloqueaba el alta: el buscador
+     * decia "Sin resultados" y no habia forma de cargar una compra.
+     *
+     * Se valida mas abajo, junto con el asiento, y solo cuando corresponde.
+     */
   }
   const desdeRecepcion = d.origen_compra === "recepcion";
   const afectaStock = !desdeRecepcion;
@@ -462,12 +471,25 @@ export async function insertCompraMultilinea(
       }
     }
 
-    // ── Contabilidad: cuenta de CADA línea al Debe + IVA Crédito; Haber caja/banco o proveedores ──
+    /*
+     * ── Contabilidad ──
+     *
+     * Solo si la empresa la tiene configurada. Sin fila en
+     * configuracion_contable no hay con que armar un asiento balanceado, asi
+     * que la compra queda registrada igual y su estado_contable sigue
+     * pendiente. Es el modo "basico": el documento fiscal y el stock, sin
+     * partida doble.
+     */
     const config = await getConfigContable(schema, empresaId);
+    if (config) {
+    const faltaCuenta = calculadas.findIndex((l) => !l.cuenta_contable_id);
+    if (faltaCuenta >= 0) {
+      throw new ContabilidadError(`Línea ${faltaCuenta + 1}: falta la cuenta contable.`);
+    }
     const lineasAsiento = construirLineasDocumento({
       config,
       lineasFiscales: calculadas.map((l) => ({
-        cuenta_contable_id: l.cuenta_contable_id,
+        cuenta_contable_id: l.cuenta_contable_id as string,
         descripcion: l.descripcion || l.producto_nombre,
         subtotal: l.subtotal,
         iva_tipo: l.iva_tipo,
@@ -493,6 +515,7 @@ export async function insertCompraMultilinea(
         WHERE id=$1::uuid AND empresa_id=$2::uuid`,
       [compra.id, empresaId, asiento.id]
     );
+    }
 
     // ── Estados aguas arriba (recepciones y orden) ──
     for (const recepcionId of recepcionesTocadas) {
@@ -521,9 +544,7 @@ export async function insertCompraConImpacto(
   empresaId: string,
   d: InsertCompraInput
 ): Promise<CompraResult> {
-  if (!d.cuenta_contable_id) {
-    throw new ContabilidadError("La compra requiere una cuenta contable para contabilizarse.");
-  }
+  /* La cuenta contable es opcional: ver el comentario en insertCompraMultilinea. */
   const iva: IvaTipo = d.iva_tipo === "5" ? "5" : d.iva_tipo === "10" ? "10" : "exenta";
   return insertCompraMultilinea(schemaRaw, empresaId, {
     proveedor_id: d.proveedor_id,
