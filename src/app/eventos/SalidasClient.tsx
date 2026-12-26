@@ -276,6 +276,31 @@ export default function SalidasClient() {
     [op.salidas]
   );
 
+  /**
+   * Qué número de fecha es cada salida dentro de su viaje ("2 de 4").
+   *
+   * No hay viajes de "una sola fecha" y viajes de "varias": la diferencia es
+   * cuántas salidas tiene. Como la lista es plana y ordenada por fecha, un
+   * viaje con cuatro fechas son cuatro filas con el mismo nombre; esto avisa
+   * que hay más.
+   */
+  const ordinalDe = useMemo(() => {
+    const porEvento = new Map<string, string[]>();
+    for (const s of [...data.salidas].sort((a, b) =>
+      String(a.fecha_inicio ?? "").localeCompare(String(b.fecha_inicio ?? ""))
+    )) {
+      const ev = String(s.evento_id ?? "");
+      const lista = porEvento.get(ev) ?? [];
+      lista.push(String(s.id));
+      porEvento.set(ev, lista);
+    }
+    const m = new Map<string, { i: number; total: number }>();
+    for (const ids of porEvento.values()) {
+      ids.forEach((id, i) => m.set(id, { i: i + 1, total: ids.length }));
+    }
+    return m;
+  }, [data.salidas]);
+
   const salidasOrdenadas = useMemo(
     () =>
       [...data.salidas].sort((a, b) =>
@@ -551,6 +576,44 @@ export default function SalidasClient() {
                       </div>
                     </div>
                   </button>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    {(ordinalDe.get(id)?.total ?? 1) > 1 && (
+                      <span
+                        className={`${chip} bg-slate-100 text-slate-600`}
+                        title="Este viaje tiene varias fechas"
+                      >
+                        {ordinalDe.get(id)?.i} de {ordinalDe.get(id)?.total} fechas
+                      </span>
+                    )}
+                    {/*
+                      Si esta fecha se ve o no en amigosderuta.com. El sitio
+                      muestra las salidas que no están en borrador, pero solo de
+                      los viajes publicados: una fecha abierta de un viaje en
+                      borrador no se publica, y eso antes no se veía en ningún
+                      lado.
+                    */}
+                    {String(s.estado ?? "borrador") === "borrador" ? (
+                      <span className={`${chip} bg-slate-100 text-slate-500`} title="En borrador: el sitio no la muestra">
+                        No se publica
+                      </span>
+                    ) : String(ev?.estado ?? "") !== "publicado" ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void guardarEv("evento", String(s.evento_id), { estado: "publicado" }, `ev:${s.evento_id}`)
+                        }
+                        className={`${chip} bg-amber-50 text-amber-700 hover:bg-amber-100`}
+                        title="La fecha está lista, pero el viaje está en borrador. Tocá para publicarlo."
+                      >
+                        Falta publicar el viaje
+                      </button>
+                    ) : (
+                      <span className={`${chip} bg-emerald-50 text-emerald-700`} title="Se ve en el sitio">
+                        En la web
+                      </span>
+                    )}
+                  </div>
 
                   {r && (
                     <div className="flex flex-wrap items-center gap-2 text-xs">
