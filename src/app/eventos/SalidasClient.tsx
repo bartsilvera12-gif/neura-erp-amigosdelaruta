@@ -344,7 +344,13 @@ export default function SalidasClient() {
       const ev = await guardarEv(
         "evento",
         null,
-        { slug, nombre: { es: nombreNuevo }, estado: "publicado", moneda_base: String(d.moneda ?? "USD") },
+        {
+          slug,
+          nombre: { es: nombreNuevo },
+          estado: "publicado",
+          moneda_base: String(d.moneda ?? "USD"),
+          portada_url: String(d.portada_url ?? "") || null,
+        },
         "nueva"
       );
       const creado = (ev as { evento?: Fila } | null)?.evento;
@@ -469,6 +475,26 @@ export default function SalidasClient() {
               </div>
             )}
           </div>
+
+          {/*
+            Foto del viaje, acá mismo en el alta.
+            Estaba solo en la solapa "Viaje", o sea que había que crear la
+            salida y recién después entrar a cargarle la foto. Un viaje nuevo
+            sin foto se publica vacío en el sitio. Solo aparece cuando el viaje
+            es nuevo: si se elige uno que ya existe, su foto ya está cargada y
+            se cambia desde la solapa Viaje.
+          */}
+          {!String(val("nueva", "evento_id")) && (
+            <div className="mt-3">
+              <CampoImagen
+                label="Foto del viaje"
+                coleccion="evento"
+                idFila={null}
+                valor={String(val("nueva", "portada_url") ?? "")}
+                onChange={(url) => setCampo("nueva", "portada_url", url)}
+              />
+            </div>
+          )}
 
           <div className="mt-3 grid gap-3 sm:grid-cols-4">
             <div>
